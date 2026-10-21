@@ -368,6 +368,13 @@ void xilinx_dsp_pack(XilinxDspPack &pm, const XilinxDspPack::Match &m)
 		pm.autoremove(st.overflow);
 	}
 
+	// A single register after a DSP58's multiplier is its PREG (MREG only
+	// with one after it), as Vivado places it
+	if (cell->type == ID(DSP58) && st.ffM && !st.ffP) {
+		log_assert(!st.postAdd);
+		std::swap(st.ffM, st.ffP);
+	}
+
 	if (st.clock != SigBit())
 	{
 		cell->setPort(ID::CLK, st.clock);
@@ -490,8 +497,9 @@ void xilinx_dsp_pack(XilinxDspPack &pm, const XilinxDspPack::Match &m)
 	log("\n");
 
 	SigSpec P = st.sigP;
-	if (GetSize(P) < 48)
-		P.append(pm.module->addWire(NEW_ID, 48-GetSize(P)));
+	int p_width = GetSize(cell->getPort(ID::P));
+	if (GetSize(P) < p_width)
+		P.append(pm.module->addWire(NEW_ID, p_width-GetSize(P)));
 	cell->setPort(ID::P, P);
 
 	pm.denylist(cell);
@@ -776,7 +784,7 @@ struct XilinxDspPass : public Pass {
 		log("P output implementing the operation \"(P >= <power-of-2>)\" will be transformed\n");
 		log("into using the DSP48E1's pattern detector feature for overflow detection.\n");
 		log("\n");
-		log("    -family {xcup|xcu|xc7|xc6v|xc5v|xc4v|xc6s|xc3sda}\n");
+		log("    -family {versal|xcup|xcu|xc7|xc6v|xc5v|xc4v|xc6s|xc3sda}\n");
 		log("        select the family to target\n");
 		log("        default: xc7\n");
 		log("\n");
@@ -816,7 +824,7 @@ struct XilinxDspPass : public Pass {
 
 			// Match for all features ([ABDMP][12]?REG, pre-adder,
 			// post-adder, pattern detector, etc.) except for CREG
-			if (family == "xc7") {
+			if (family == "xc7" || family == "versal") {
 				MatchContext ctx(module);
 				XilinxDspPack(ctx, module->selected_cells()).run(xilinx_dsp_pack);
 			} else if (family == "xc6s" || family == "xc3sda") {

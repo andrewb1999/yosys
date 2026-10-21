@@ -1,0 +1,12 @@
+# Versal LUTs for abc9 (synth_xilinx -family versal): inputs, area (as the
+# other families' LUT1..LUT6 cells give it), then the input delays (ps) of the
+# LUT's pins, fastest first: Vivado's (2026.1, xcv80 -2MHP, slow max) LUT
+# arcs fall into six groups, one per physical pin, and a LUT with fewer
+# inputs is taken to use the fastest pins. abc9 adds its wire delay (-W) to
+# each.
+1 1 29
+2 2 29 49
+3 3 29 49 74
+4 3 29 49 74 87
+5 3 29 49 74 87 120
+6 5 29 49 74 87 120 130

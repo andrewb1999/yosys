@@ -206,6 +206,7 @@ CELLS = [
     Cell('DSP48E', port_attrs={'CLK': ['clkbuf_sink']}), # Virtex 5
     #Cell('DSP48E1', port_attrs={'CLK': ['clkbuf_sink']}), # Virtex 6 / Series 7
     Cell('DSP48E2', port_attrs={'CLK': ['clkbuf_sink']}), # Ultrascale
+    Cell('DSP58', port_attrs={'CLK': ['clkbuf_sink']}), # Versal
 
     # I/O logic.
     # Virtex 2, Spartan 3.

@@ -34,6 +34,7 @@ struct SynthXilinxPass : public ScriptPass
 	{
 		RTLIL::constpad["synth_xilinx.abc9.xc7.W"] = "300"; // Number with which ABC will map a 6-input gate
 								    // to one LUT6 (instead of a LUT5 + LUT2)
+		RTLIL::constpad["synth_xilinx.abc9.versal.W"] = "200"; // A typical routed net between slices (ps)
 		target_register.emplace("xilinx", Target{
 			"Xilinx",
 			{
@@ -62,6 +63,8 @@ struct SynthXilinxPass : public ScriptPass
 		log("        run synthesis for the specified Xilinx architecture\n");
 		log("        generate the synthesis netlist for the specified family.\n");
 		log("        supported values:\n");
+		log("        - versal: Versal (EXPERIMENTAL; carry chains and DSP58 multipliers, no\n");
+		log("          memory or shift register mapping yet)\n");
 		log("        - xcup: Ultrascale Plus\n");
 		log("        - xcu: Ultrascale\n");
 		log("        - xc7: Series 7 (default)\n");
@@ -288,7 +291,11 @@ struct SynthXilinxPass : public ScriptPass
 		}
 		extra_args(args, argidx, design);
 
-		if (family == "xcup" || family == "xcu") {
+		if (family == "versal") {
+			// No MUXF7/MUXF8: the widest function is a LUT6.
+			lut_size = 6;
+			widelut_size = 6;
+		} else if (family == "xcup" || family == "xcu") {
 			lut_size = 6;
 			widelut_size = 9;
 		} else if (family == "xc7" ||
@@ -314,6 +321,16 @@ struct SynthXilinxPass : public ScriptPass
 
 		if (widemux != 0 && lut_size != 6)
 			log_cmd_error("-widemux is not currently supported for LUT4-based architectures.\n");
+
+		if (family == "versal") {
+			if (widemux != 0)
+				log_cmd_error("-widemux is not supported for family versal (it has no MUXF7/MUXF8).\n");
+			nowidelut = true;
+			if (!nosrl) {
+				log_warning("Shift register inference not yet supported for family versal.\n");
+				nosrl = true;
+			}
+		}
 
 		if (lut_size != 6) {
 			log_warning("Shift register inference not yet supported for family %s.\n", family);
@@ -433,6 +450,13 @@ struct SynthXilinxPass : public ScriptPass
 						"-D DSP_A_MINWIDTH=2 -D DSP_B_MINWIDTH=2 " // Blocks Nx1 multipliers
 						"-D DSP_Y_MINWIDTH=9 " // UG901 suggests small multiplies are those 4x4 and smaller
 						"-D DSP_SIGNEDONLY=1 -D DSP_NAME=$__MUL25X18");
+				else if (family == "versal")
+					// No DSP_A_MAXWIDTH_PARTIAL: xilinx_dsp does not build DSP58
+					// cascades, so the partial products are summed in the fabric
+					run("techmap -map +/mul2dsp.v -map +/xilinx/versal_dsp_map.v -D DSP_A_MAXWIDTH=27 -D DSP_B_MAXWIDTH=24 "
+						"-D DSP_A_MINWIDTH=2 -D DSP_B_MINWIDTH=2 " // Blocks Nx1 multipliers
+						"-D DSP_Y_MINWIDTH=9 " // UG901 suggests small multiplies are those 4x4 and smaller
+						"-D DSP_SIGNEDONLY=1 -D DSP_NAME=$__MUL27X24");
 				else if (family == "xcu" || family == "xcup")
 					run("techmap -map +/mul2dsp.v -map +/xilinx/xcu_dsp_map.v -D DSP_A_MAXWIDTH=27 -D DSP_B_MAXWIDTH=18 "
 						"-D DSP_A_MAXWIDTH_PARTIAL=18 "	// Partial multipliers are intentionally
@@ -456,7 +480,14 @@ struct SynthXilinxPass : public ScriptPass
 		}
 
 		if (check_label("coarse")) {
-			run("techmap -map +/cmp2lut.v -map +/cmp2lcu.v -D LUT_WIDTH=" + lut_size_s);
+			if (help_mode)
+				run("techmap -map +/cmp2lut.v -map +/cmp2lcu.v -D LUT_WIDTH=<lut_size>", "(cmp2lcu.v: +/xilinx/arith_versal_map.v for versal)");
+			else if (family == "versal" && !nocarry)
+				// Comparisons on the carry chain as Vivado builds them, before
+				// alumacc turns them into $alu
+				run("techmap -map +/cmp2lut.v -map +/xilinx/arith_versal_map.v -D LUT_WIDTH=" + lut_size_s);
+			else
+				run("techmap -map +/cmp2lut.v -map +/cmp2lcu.v -D LUT_WIDTH=" + lut_size_s);
 			run("alumacc");
 			run("share");
 			run("opt");
@@ -531,6 +562,10 @@ struct SynthXilinxPass : public ScriptPass
 						params += " -D HAS_CONFLICT_BUG";
 					params += " -D HAS_MIXWIDTH_SDP";
 					brams_map = "+/xilinx/brams_xc6v_map.v";
+				} else if (family == "versal") {
+					// No memory primitives described yet: memories become flops.
+					lutrams_map.clear();
+					brams_map.clear();
 				} else if (family == "xcu" || family == "xcup") {
 					params += " -logic-cost-rom 0.015625";
 					params += " -lib +/xilinx/lutrams_xcu.txt";
@@ -552,8 +587,10 @@ struct SynthXilinxPass : public ScriptPass
 					params += " -no-auto-huge";
 			}
 			run("memory_libmap" + params);
-			run("techmap -map " + lutrams_map);
-			run("techmap -map " + brams_map);
+			if (!lutrams_map.empty())
+				run("techmap -map " + lutrams_map);
+			if (!brams_map.empty())
+				run("techmap -map " + brams_map);
 			if (family == "xcup") {
 				run("techmap -map +/xilinx/urams_map.v");
 			}
@@ -607,7 +644,10 @@ struct SynthXilinxPass : public ScriptPass
 			else if (widemux > 0)
 				techmap_args += stringf(" -D MIN_MUX_INPUTS=%d -map +/xilinx/mux_map.v", widemux);
 			if (!nocarry) {
-				techmap_args += " -map +/xilinx/arith_map.v";
+				if (family == "versal")
+					techmap_args += " -map +/xilinx/arith_versal_map.v";
+				else
+					techmap_args += " -map +/xilinx/arith_map.v";
 			}
 			run("techmap " + techmap_args);
 			run("opt -fast");
@@ -628,8 +668,8 @@ struct SynthXilinxPass : public ScriptPass
 		if (check_label("map_ffs")) {
 			if (family == "xc6s")
 				run("dfflegalize -cell $_DFFE_?P?P_ r -cell $_SDFFE_?P?P_ r -cell $_DLATCH_?P?_ r", "(for xc6s)");
-			else if (family == "xc6v" || family == "xc7" || family == "xcu" || family == "xcup")
-				run("dfflegalize -cell $_DFFE_?P?P_ 01 -cell $_SDFFE_?P?P_ 01 -cell $_DLATCH_?P?_ 01", "(for xc6v, xc7, xcu, xcup)");
+			else if (family == "xc6v" || family == "xc7" || family == "xcu" || family == "xcup" || family == "versal")
+				run("dfflegalize -cell $_DFFE_?P?P_ 01 -cell $_SDFFE_?P?P_ 01 -cell $_DLATCH_?P?_ 01", "(for xc6v, xc7, xcu, xcup, versal)");
 			else
 				run("dfflegalize -cell $_DFFE_?P?P_ 01 -cell $_DFFSRE_?PPP_ 01 -cell $_SDFFE_?P?P_ 01 -cell $_DLATCH_?P?_ 01 -cell $_DLATCHSR_?PP_ 01", "(for xc5v and older)");
 			if (dff || help_mode)
@@ -655,7 +695,11 @@ struct SynthXilinxPass : public ScriptPass
 					k = stringf("synth_xilinx.abc9.%s.W", family);
 					abc9_opts += stringf(" -W %s", RTLIL::constpad.at(k, RTLIL::constpad.at("synth_xilinx.abc9.xc7.W")));
 				}
-				if (lut_size != 6) {
+				if (family == "versal") {
+					// Versal's LUT delays (the -maxlut library is built from the
+					// LUT cells' specify blocks, which are 7-series')
+					abc9_opts += " -lut +/xilinx/abc9_versal.lut";
+				} else if (lut_size != 6) {
 					abc9_opts += " -lut " + lut_size_s;
 					if (!nowidelut)
 						abc9_opts += ":" + std::to_string(widelut_size);
@@ -675,6 +719,10 @@ struct SynthXilinxPass : public ScriptPass
 				run("xilinx_srl -fixed -minlen 3", "(skip if '-nosrl')");
 			std::string techmap_args = "-map +/xilinx/lut_map.v -map +/xilinx/cells_map.v";
 			techmap_args += " -D LUT_WIDTH=" + lut_size_s;
+			if (help_mode)
+				techmap_args += " [-map +/xilinx/arith_versal_map.v -D _VERSAL_EXPAND_CARRY8]";
+			else if (family == "versal")
+				techmap_args += " -map +/xilinx/arith_versal_map.v -D _VERSAL_EXPAND_CARRY8";
 			run("techmap " + techmap_args);
 			if (help_mode)
 				run("xilinx_dffopt [-lut4]");

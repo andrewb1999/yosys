@@ -98,6 +98,7 @@ yosys_pass(synth_xilinx
 		urams_map.v
 
 		arith_map.v
+		arith_versal_map.v
 		ff_map.v
 		lut_map.v
 		mux_map.v
@@ -108,6 +109,8 @@ yosys_pass(synth_xilinx
 		xc5v_dsp_map.v
 		xc7_dsp_map.v
 		xcu_dsp_map.v
+		versal_dsp_map.v
 
 		abc9_model.v
+		abc9_versal.lut
 )

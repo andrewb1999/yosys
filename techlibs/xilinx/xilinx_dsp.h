@@ -8,7 +8,8 @@ YOSYS_NAMESPACE_BEGIN
 // This file describes the main pattern matcher setup (of three total) that
 //   forms the `xilinx_dsp` pass described in xilinx_dsp.cc
 // At a high level, it works as follows:
-//   ( 1) Starting from a DSP48E1 cell
+//   ( 1) Starting from a DSP48E1 cell (or a DSP58, for which only the
+//        A, B, M and P registers are packed: steps 2, 4, 5, 7 and 9)
 //   ( 2) Match the driver of the 'A' input to a possible $sdffe cell (ADREG)
 //        If ADREG matched, treat 'A' input as input of ADREG
 //   ( 3) Match the driver of the 'A' and 'D' inputs for a possible $add cell
@@ -104,7 +105,7 @@ struct XilinxDspPack : MatchPattern<XilinxDspPack, XilinxDspPackMatch>
 	XilinxDspPack(MatchContext &ctx, const vector<Cell*> &cells) : MatchPattern(ctx, &XilinxDspPack::match_dsp)
 	{
 		for (auto cell : cells) {
-			if (cell->type.in(ID::DSP48E1))
+			if (cell->type.in(ID::DSP48E1, ID::DSP58))
 				dsp_cells.push_back(cell);
 			if (cell->type.in(ID($add)) &&
 					// Output has to be 25 bits or less
@@ -147,13 +148,14 @@ struct XilinxDspPack : MatchPattern<XilinxDspPack, XilinxDspPackMatch>
 
 	bool preadder_usable(const Match &m) const
 	{
-		return (m.sigD.empty() || m.sigD.is_fully_zero()) &&
+		return m.dsp->type == ID::DSP48E1 &&
+				(m.sigD.empty() || m.sigD.is_fully_zero()) &&
 				// Ensure that preAdder not already used
 				param(m.dsp, ID::USE_DPORT).decode_string() == "FALSE" &&
 				port(m.dsp, ID::INMODE, Const(0, 5)).is_fully_zero();
 	}
 
-	// (1) Starting from a DSP48E1 cell
+	// (1) Starting from a DSP48E1 cell (or a DSP58: registers only)
 	void match_dsp(const Match &m)
 	{
 		match_each(m, dsp_cells, &Match::dsp, &XilinxDspPack::code_signals);
@@ -190,7 +192,9 @@ struct XilinxDspPack : MatchPattern<XilinxDspPack, XilinxDspPackMatch>
 	void code_ffAD(const Match &m)
 	{
 		Match n = m;
-		if (param(n.dsp, ID::ADREG).as_int() == 0) {
+		// (A DSP58 without its pre-adder has ADREG set, as Vivado leaves it:
+		//  its register is then free if AREG is)
+		if (param(n.dsp, n.dsp->type == ID::DSP58 ? ID::AREG : ID::ADREG).as_int() == 0) {
 			ff_index.absorb_in(*this, n, &Match::ffAD, &Match::sigA);
 		}
 		match_preAdd(n);
@@ -308,7 +312,8 @@ struct XilinxDspPack : MatchPattern<XilinxDspPack, XilinxDspPackMatch>
 	void match_postAdd(const Match &m)
 	{
 		// Ensure that Z mux is not already used
-		xilinx_dsp_match_postAdd(*this, m, port(m.dsp, ID::OPMODE, SigSpec(0, 7)).extract(4,3).is_fully_zero());
+		xilinx_dsp_match_postAdd(*this, m, m.dsp->type == ID::DSP48E1 &&
+				port(m.dsp, ID::OPMODE, SigSpec(0, 7)).extract(4,3).is_fully_zero());
 	}
 
 	void code_postAdd(const Match &m)
@@ -355,7 +360,7 @@ struct XilinxDspPack : MatchPattern<XilinxDspPack, XilinxDspPackMatch>
 	//      to implement this function
 	void match_overflow(const Match &m)
 	{
-		if (m.ffP && param(m.dsp, ID::USE_PATTERN_DETECT).decode_string() == "NO_PATDET") {
+		if (m.dsp->type == ID::DSP48E1 && m.ffP && param(m.dsp, ID::USE_PATTERN_DETECT).decode_string() == "NO_PATDET") {
 			MatchFrame frame(ctx);
 			for (Cell *overflow : candidates(overflow_index.find(m.sigP))) {
 				Match n = m;

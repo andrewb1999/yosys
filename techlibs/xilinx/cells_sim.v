@@ -494,6 +494,65 @@ module CARRY8(
   assign CO[7] = S[7] ? CO[6] : DI[7];
 endmodule
 
+// Versal carry logic: a LUT6CY per bit computes the bit's sum, propagate and
+// generate as two 5-input tables sharing I0..I4 (I4 being the bit's carry-in),
+// and a LOOKAHEAD8 per slice of 8 bits (letters A..H) carries over each pair
+// of letters.
+
+module LUT6CY (
+  output O51,
+  output O52,
+  output PROP,
+  output GE,
+  input I0, I1, I2, I3, I4
+);
+  parameter [63:0] INIT = 64'h0000000000000000;
+  // O51 reads the low half of INIT and O52 the high half; PROP and GE are the
+  // same two tables with I4 = 0, which do not depend on the carry-in.
+  assign O51 = INIT[{1'b0, I4, I3, I2, I1, I0}];
+  assign O52 = INIT[{1'b1, I4, I3, I2, I1, I0}];
+  assign PROP = INIT[{2'b00, I3, I2, I1, I0}];
+  assign GE = INIT[{2'b10, I3, I2, I1, I0}];
+endmodule
+
+module LOOKAHEAD8 (
+  output COUTB, COUTD, COUTF, COUTH,
+  input CIN,
+  input CYA, CYB, CYC, CYD, CYE, CYF, CYG, CYH,
+  input GEA, GEB, GEC, GED, GEE, GEF, GEG, GEH,
+  input PROPA, PROPB, PROPC, PROPD, PROPE, PROPF, PROPG, PROPH
+);
+  parameter LOOKB = "FALSE";
+  parameter LOOKD = "FALSE";
+  parameter LOOKF = "FALSE";
+  parameter LOOKH = "FALSE";
+  wire lb = LOOKB == "TRUE";
+  wire ld = LOOKD == "TRUE";
+  wire lf = LOOKF == "TRUE";
+  wire lh = LOOKH == "TRUE";
+  // A pair of letters whose lookahead is on and whose two bits both propagate
+  // passes the carry entering it straight through.
+  wire pass_ab = lb && PROPA && PROPB;
+  wire pass_cd = ld && PROPC && PROPD;
+  wire pass_ef = lf && PROPE && PROPF;
+  // Each carry-out is the odd letter's own carry (CYx, its LUT6CY's O52)
+  // unless the lookahead is on and that letter propagates: then it is the
+  // carry into the letter, the even letter's carry or, when that one
+  // propagates too, the carry into the pair.
+  assign COUTB = (lb && PROPB) ? (PROPA ? CIN : CYA) : CYB;
+  assign COUTD = (ld && PROPD) ? (PROPC ? COUTB : CYC) : CYD;
+  assign COUTF = (lf && PROPF) ? (PROPE ? COUTD : CYE) : CYF;
+  // Into H, the carry also takes the E/F pair's skip path when E and F both
+  // propagate with that pair's lookahead off, and the path from CIN past an
+  // A/B pair propagating without lookahead; the paths join as a wired OR.
+  assign COUTH = (lh && PROPH) ?
+    (PROPG ? (COUTF ||
+              (!(pass_ab && pass_cd) && PROPE && PROPF && COUTD) ||
+              (!lb && PROPA && PROPB && pass_cd && pass_ef && CIN))
+           : CYG)
+    : CYH;
+endmodule
+
 module ORCY (output O, input CI, I);
   assign O = CI | I;
 endmodule
