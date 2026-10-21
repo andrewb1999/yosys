@@ -37,15 +37,41 @@ struct OptBalanceTreeWorker {
 
 	// Per cell type netlist indexes, rebuilt for each balanced cell type
 	dict<SigSpec, Cell*> sig_to_driver;
+	dict<SigSpec, pool<Cell*>> sig_to_sink;
 	pool<SigSpec> input_port_sigs;
+	pool<SigSpec> output_port_sigs;
 	pool<Cell*> consumed_cells;
+
+	// An $add that wraps around: inputs and output all of one width. A chain
+	// of these of one width and signedness sums its sources modulo 2^width,
+	// in any order, so it is balanced into a tree of the same cells (frontends
+	// write a + b + c + ... of one width as such a chain)
+	bool is_modular(Cell* cell) {
+		if (cell->type != ID($add))
+			return false;
+		int y_width = cell->getParam(ID::Y_WIDTH).as_int();
+		return cell->getParam(ID::A_WIDTH).as_int() == y_width && cell->getParam(ID::B_WIDTH).as_int() == y_width;
+	}
+
+	// Whether two cells of the right type may be in one chain: both with
+	// natural output widths, or both modular adds of one width and signedness
+	bool compatible(Cell* a, Cell* b) {
+		if (is_modular(a) != is_modular(b))
+			return false;
+		return !is_modular(a) || (a->getParam(ID::Y_WIDTH) == b->getParam(ID::Y_WIDTH) &&
+				a->getParam(ID::A_SIGNED).as_bool() == b->getParam(ID::A_SIGNED).as_bool() &&
+				a->getParam(ID::B_SIGNED).as_bool() == b->getParam(ID::B_SIGNED).as_bool());
+	}
 
 	// Check if cell is of the right type and has matching input/output widths
 	// Only allow cells with "natural" output widths (no truncation) to prevent
-	// equivalence issues when rebalancing (see YosysHQ/yosys#5605)
+	// equivalence issues when rebalancing (see YosysHQ/yosys#5605), or modular
+	// adds (chained only with their own kind, see compatible())
 	bool is_right_type(Cell* cell, IdString cell_type) {
 		if (cell->type != cell_type)
 			return false;
+		if (is_modular(cell))
+			return true;
 
 		int y_width = cell->getParam(ID::Y_WIDTH).as_int();
 		int a_width = cell->getParam(ID::A_WIDTH).as_int();
@@ -73,8 +99,17 @@ struct OptBalanceTreeWorker {
 	Cell *chain_driver(Cell *cell, IdString port, IdString cell_type) {
 		auto sig = sigmap(cell->getPort(port));
 		Cell *drv = sig_to_driver[sig];
-		if (!drv || !is_right_type(drv, cell_type))
+		if (!drv || !is_right_type(drv, cell_type) || !compatible(drv, cell))
 			return nullptr;
+		// A modular chain takes in only partial sums nothing else reads (a
+		// tree does not compute them, and duplicating them costs adders)
+		if (is_modular(drv)) {
+			if (GetSize(sig_to_sink[sig]) != 1)
+				return nullptr;
+			for (auto bit : sig)
+				if (output_port_sigs.count(bit))
+					return nullptr;
+		}
 		for (auto bit : sig)
 			if (input_port_sigs.count(bit) && !consumed_cells.count(drv))
 				return nullptr;
@@ -101,7 +136,7 @@ struct OptBalanceTreeWorker {
 
 			// Create output wire
 			int out_width = cell->getParam(ID::Y_WIDTH).as_int();
-			if (cell_type == ID($add))
+			if (cell_type == ID($add) && !is_modular(cell))
 				out_width = max(sources[0].size(), sources[1].size()) + 1;
 			else if (cell_type == ID($mul))
 				out_width = sources[0].size() + sources[1].size();
@@ -136,7 +171,7 @@ struct OptBalanceTreeWorker {
 
 		// Create output wire
 		int out_width = cell->getParam(ID::Y_WIDTH).as_int();
-		if (cell_type == ID($add))
+		if (cell_type == ID($add) && !is_modular(cell))
 			out_width = max(left_tree.size(), right_tree.size()) + 1;
 		else if (cell_type == ID($mul))
 			out_width = left_tree.size() + right_tree.size();
@@ -160,7 +195,7 @@ struct OptBalanceTreeWorker {
 		for (auto cell_type : cell_types) {
 			// Index all of the nets in the module
 			sig_to_driver.clear();
-			dict<SigSpec, pool<Cell*>> sig_to_sink;
+			sig_to_sink.clear();
 			for (auto cell : module->selected_cells())
 			{
 				for (auto &conn : cell->connections())
@@ -180,7 +215,7 @@ struct OptBalanceTreeWorker {
 
 			// Need to check if any wires connect to module ports
 			input_port_sigs.clear();
-			pool<SigSpec> output_port_sigs;
+			output_port_sigs.clear();
 			for (auto wire : module->selected_wires())
 				if (wire->port_input || wire->port_output) {
 					SigSpec sig = sigmap(wire);
@@ -217,7 +252,7 @@ struct OptBalanceTreeWorker {
 
 						// If not the correct type, don't follow any further
 						// (but add the originating cell to the list of sinks)
-						if (!is_right_type(x, cell_type))
+						if (!is_right_type(x, cell_type) || !compatible(x, cell))
 						{
 							sinks.insert(cell);
 							continue;
@@ -247,7 +282,7 @@ struct OptBalanceTreeWorker {
 						for (auto s : current_loads)
 						{
 							// Not one of our gates? Don't follow any further
-							if (!is_right_type(s, cell_type))
+							if (!is_right_type(s, cell_type) || !compatible(s, cell))
 								continue;
 
 							sinks.insert(s);
@@ -311,7 +346,21 @@ struct OptBalanceTreeWorker {
 						}
 					}
 
-					if (inner_cells)
+					// Chain depth (cells from a source to the head), to leave
+					// alone chains no deeper than the tree that would replace them
+					dict<Cell*, int> depth;
+					for (auto x : toposort.sorted) {
+						int d = 0;
+						for (IdString port: {ID::A, ID::B})
+							if (Cell *drv = chain_driver(x, port, cell_type))
+								d = std::max(d, depth.at(drv));
+						depth[x] = d + 1;
+					}
+					int n_sources = 0;
+					for (auto &source : sources)
+						n_sources += source.second;
+
+					if (inner_cells && depth.at(head_cell) > ceil_log2(n_sources))
 					{
 						// Create a tree
 						log_debug("  Creating tree for %s with %d sources and %d inner cells...\n", head_cell, GetSize(sources), inner_cells);
@@ -364,7 +413,10 @@ struct OptBalanceTreePass : public Pass {
 		log("    opt_balance_tree [options] [selection]\n");
 		log("\n");
 		log("This pass converts cascaded chains of $and/$or/$xor/$add/$mul cells into\n");
-		log("trees of cells to improve timing.\n");
+		log("trees of cells to improve timing (chains no deeper than the tree that would\n");
+		log("replace them are left alone). Arithmetic cells are chained when their\n");
+		log("outputs are not truncated, and $add cells also when they all wrap at one\n");
+		log("width (inputs and output of that width, one signedness).\n");
 		log("\n");
 		log("    -arith\n");
 		log("        only convert arithmetic cells.\n");
