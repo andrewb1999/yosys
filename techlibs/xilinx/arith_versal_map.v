@@ -358,7 +358,10 @@ module _90_xilinx_carry8_versal (I0, I1, I2, I3, CI, O, CO);
 	end endgenerate
 
 	// A pair's lookahead is on when its first letter holds a bit, except in
-	// the first slice, whose A/B pair has it off (as Vivado sets it).
+	// the first slice, whose A/B pair has it off (as Vivado sets it). Kept even
+	// when nothing reads its carry-outs, as Vivado keeps it: every slice of a
+	// chain has its LOOKAHEAD8.
+	(* keep *)
 	LOOKAHEAD8 #(
 		.LOOKB(FIRST ? "FALSE" : "TRUE"),
 		.LOOKD(WIDTH > 2 ? "TRUE" : "FALSE"),
