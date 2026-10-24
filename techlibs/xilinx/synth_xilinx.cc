@@ -119,7 +119,7 @@ struct SynthXilinxPass : public ScriptPass
 		log("        disable automatic clock buffer insertion\n");
 		log("\n");
 		log("    -uram\n");
-		log("        infer URAM288s for large memories (xcup only)\n");
+		log("        infer URAM288s for large memories (xcup and versal only)\n");
 		log("\n");
 		log("    -widemux <int>\n");
 		log("        enable inference of hard multiplexer resources (MUXF[78]) for muxes at\n");
@@ -563,9 +563,11 @@ struct SynthXilinxPass : public ScriptPass
 					params += " -D HAS_MIXWIDTH_SDP";
 					brams_map = "+/xilinx/brams_xc6v_map.v";
 				} else if (family == "versal") {
-					// Block RAMs (RAMB18E5, RAMB36E5); no LUT RAMs described yet: those memories become flops.
+					// Block RAMs (RAMB18E5, RAMB36E5) and UltraRAMs (URAM288E5); no LUT RAMs described yet:
+					// those memories become flops.
 					params += " -logic-cost-rom 0.015625";
 					params += " -lib +/xilinx/brams_versal.txt";
+					params += " -lib +/xilinx/urams_versal.txt";
 					lutrams_map.clear();
 					brams_map = "+/xilinx/brams_versal_map.v";
 				} else if (family == "xcu" || family == "xcup") {
@@ -595,6 +597,9 @@ struct SynthXilinxPass : public ScriptPass
 				run("techmap -map " + brams_map);
 			if (family == "xcup") {
 				run("techmap -map +/xilinx/urams_map.v");
+			}
+			if (family == "versal") {
+				run("techmap -map +/xilinx/urams_versal_map.v");
 			}
 		}
 

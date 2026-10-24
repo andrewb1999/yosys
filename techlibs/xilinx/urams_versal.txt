@@ -1,0 +1,34 @@
+# UltraRAMs for Versal (URAM288E5; urams_versal_map.v): 4K x 72 down to 32K x 9 in 9-bit units (each a
+# byte with its parity bit, PARITY_INTERLEAVED; Versal has the narrow widths and initial contents that
+# UltraScale+'s URAM288 lacks). Two ports on the one clock, each a read or a write in a cycle (a write
+# keeps the read data: NO_CHANGE), the read data zero after configuration and after a reset. Port A's
+# write is seen by port B's read in the same cycle, and port B's write wins over port A's.
+
+ram huge $__XILINX_URAM_ {
+	abits 15;
+	widths 9 18 36 72 per_port;
+	byte 9;
+	cost 1024;
+	init any;
+	port srsw "A" {
+		clock posedge "C";
+		clken;
+		rdwr no_change;
+		rdinit zero;
+		rdsrst zero ungated;
+		wrbe_separate;
+		wrtrans all new;
+		optional_rw;
+	}
+	port srsw "B" {
+		clock posedge "C";
+		clken;
+		rdwr no_change;
+		rdinit zero;
+		rdsrst zero ungated;
+		wrbe_separate;
+		wrtrans all old;
+		wrprio "A";
+		optional_rw;
+	}
+}

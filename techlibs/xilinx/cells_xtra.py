@@ -197,6 +197,7 @@ CELLS = [
     # Ultra RAM.
     Cell('URAM288', port_attrs={'CLK': ['clkbuf_sink']}),
     Cell('URAM288_BASE', port_attrs={'CLK': ['clkbuf_sink']}),
+    Cell('URAM288E5', port_attrs={'CLK': ['clkbuf_sink']}), # Versal
 
     # Multipliers and DSP.
     # Cell('MULT18X18'), # Virtex 2, Spartan 3

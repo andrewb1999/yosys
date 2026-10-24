@@ -99,6 +99,8 @@ yosys_pass(synth_xilinx
 
 		urams.txt
 		urams_map.v
+		urams_versal.txt
+		urams_versal_map.v
 
 		arith_map.v
 		arith_versal_map.v
