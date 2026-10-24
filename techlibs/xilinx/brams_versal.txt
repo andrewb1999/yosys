@@ -1,7 +1,11 @@
 # Block RAMs for Versal (RAMB18E5, RAMB36E5; brams_versal_map.v): Ultrascale's (brams_xc4v.txt with
 # HAS_SIZE_36 and HAS_MIXWIDTH_SDP) in 9-bit units only (widths 9, 18 and 36, 72 in simple dual port:
-# Versal has no 1, 2 and 4-bit modes), without cascades or address enables, and with the read
-# data latch at 0 before the first read (no INIT_A/INIT_B). abits is for the narrowest width (2K x 9 and 4K x 9).
+# Versal has no 1, 2 and 4-bit modes), without address enables, and with one value for a read port's latch
+# after configuration and after a synchronous reset (SRVAL: there is no INIT_A/INIT_B). abits is for the narrowest width (2K x 9 and 4K x 9).
+# Deeper memories may also take cascades of 2 or 4 RAMB36s ($__XILINX_BLOCKRAM_CASC_), each block a
+# bank of the addresses, a port's read data passed up the chain instead of through a soft mux: the
+# same cost as as many blocks (a chain of 4 a little more: two more blocks to pass through), so a
+# cascade wins by the mux it saves.
 
 ram block $__XILINX_BLOCKRAM_TDP_ {
 	byte 9;
@@ -20,8 +24,8 @@ ram block $__XILINX_BLOCKRAM_TDP_ {
 		width mix;
 		clock posedge;
 		clken;
-		rdsrst any gated_clken;
-		rdinit zero;
+		rdsrst init gated_clken;
+		rdinit no_undef;
 		portoption "WRITE_MODE" "NO_CHANGE" {
 			rdwr no_change;
 		}
@@ -60,8 +64,41 @@ ram block $__XILINX_BLOCKRAM_SDP_ {
 	port sr "R" {
 		clock posedge;
 		clken;
-		rdsrst any gated_clken;
-		rdinit zero;
+		rdsrst init gated_clken;
+		rdinit no_undef;
 		optional;
+	}
+}
+
+ram block $__XILINX_BLOCKRAM_CASC_ {
+	byte 9;
+	option "CASC" "C2" {
+		abits 13;
+		widths 9 18 36 per_port;
+		cost 514;
+	}
+	option "CASC" "C4" {
+		abits 14;
+		widths 9 18 36 per_port;
+		cost 1032;
+	}
+	init any;
+	port srsw "A" "B" {
+		width mix;
+		clock posedge;
+		clken;
+		rdsrst init gated_clken;
+		rdinit no_undef;
+		portoption "WRITE_MODE" "NO_CHANGE" {
+			rdwr no_change;
+		}
+		portoption "WRITE_MODE" "WRITE_FIRST" {
+			rdwr new;
+		}
+		portoption "WRITE_MODE" "READ_FIRST" {
+			rdwr old;
+			wrtrans all old;
+		}
+		optional_rw;
 	}
 }
