@@ -63,8 +63,8 @@ struct SynthXilinxPass : public ScriptPass
 		log("        run synthesis for the specified Xilinx architecture\n");
 		log("        generate the synthesis netlist for the specified family.\n");
 		log("        supported values:\n");
-		log("        - versal: Versal (EXPERIMENTAL; carry chains and DSP58 multipliers, no\n");
-		log("          memory or shift register mapping yet)\n");
+		log("        - versal: Versal (EXPERIMENTAL: carry chains, DSP58 multipliers, LUT\n");
+		log("          RAMs (RAM64M8), block RAMs, UltraRAMs and fixed shift registers)\n");
 		log("        - xcup: Ultrascale Plus\n");
 		log("        - xcu: Ultrascale\n");
 		log("        - xc7: Series 7 (default)\n");
@@ -568,12 +568,12 @@ struct SynthXilinxPass : public ScriptPass
 					params += " -D HAS_MIXWIDTH_SDP";
 					brams_map = "+/xilinx/brams_xc6v_map.v";
 				} else if (family == "versal") {
-					// Block RAMs (RAMB18E5, RAMB36E5) and UltraRAMs (URAM288E5); no LUT RAMs described yet:
-					// those memories become flops.
+					// LUT RAMs (RAM64M8 only), block RAMs (RAMB18E5, RAMB36E5) and UltraRAMs (URAM288E5).
 					params += " -logic-cost-rom 0.015625";
+					params += " -lib +/xilinx/lutrams_versal.txt";
 					params += " -lib +/xilinx/brams_versal.txt";
 					params += " -lib +/xilinx/urams_versal.txt";
-					lutrams_map.clear();
+					lutrams_map = "+/xilinx/lutrams_xc5v_map.v";
 					brams_map = "+/xilinx/brams_versal_map.v";
 				} else if (family == "xcu" || family == "xcup") {
 					params += " -logic-cost-rom 0.015625";

@@ -1,0 +1,22 @@
+# LUT RAMs for Versal: RAM64M8 only (a whole SLICEM, seven 64x1 read ports on
+# its write port, as Vivado maps them). Shallower memories take it too, deeper
+# ones several (memory_libmap decodes the upper address bits). The
+# corresponding mapping file is lutrams_xc5v_map.v.
+
+# Simple dual port RAMs.
+
+ram distributed $__XILINX_LUTRAM_SDP_ {
+	cost 16;
+	widthscale;
+	option "ABITS" 6 {
+		abits 6;
+		widths 7 global;
+	}
+	init any;
+	prune_rom;
+	port sw "W" {
+		clock posedge;
+	}
+	port ar "R" {
+	}
+}
