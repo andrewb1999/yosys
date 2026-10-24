@@ -121,6 +121,10 @@ struct SynthXilinxPass : public ScriptPass
 		log("    -uram\n");
 		log("        infer URAM288s for large memories (xcup and versal only)\n");
 		log("\n");
+		log("    -nolutcy\n");
+		log("        do not absorb small LUTs into the carry LUTs that read them (versal only;\n");
+		log("        see xilinx_lutcy)\n");
+		log("\n");
 		log("    -widemux <int>\n");
 		log("        enable inference of hard multiplexer resources (MUXF[78]) for muxes at\n");
 		log("        or above this number of inputs (minimum value 2, recommended value >= 5)\n");
@@ -148,7 +152,7 @@ struct SynthXilinxPass : public ScriptPass
 	}
 
 	std::string top_opt, edif_file, blif_file, json_file, family;
-	bool flatten, ise, noiopad, noclkbuf, nobram, nolutram, nosrl, nocarry, nowidelut, nodsp, uram;
+	bool flatten, ise, noiopad, noclkbuf, nobram, nolutram, nosrl, nocarry, nowidelut, nodsp, uram, nolutcy;
 	bool dff;
 	bool flatten_before_abc;
 	int widemux;
@@ -173,6 +177,7 @@ struct SynthXilinxPass : public ScriptPass
 		nowidelut = false;
 		nodsp = false;
 		uram = false;
+		nolutcy = false;
 		dff = false;
 		flatten_before_abc = false;
 		widemux = 0;
@@ -273,6 +278,10 @@ struct SynthXilinxPass : public ScriptPass
 			}
 			if (args[argidx] == "-nodsp") {
 				nodsp = true;
+				continue;
+			}
+			if (args[argidx] == "-nolutcy") {
+				nolutcy = true;
 				continue;
 			}
 			if (args[argidx] == "-uram") {
@@ -737,6 +746,9 @@ struct SynthXilinxPass : public ScriptPass
 				run("xilinx_dffopt -lut4");
 			else
 				run("xilinx_dffopt");
+			// Versal: small LUTs that only feed carry LUTs go into them, as Vivado's opt_design retargets them
+			if ((family == "versal" && !nolutcy) || help_mode)
+				run("xilinx_lutcy", "(only for versal, skip if '-nolutcy')");
 			run("opt_lut_ins -tech xilinx");
 		}
 
