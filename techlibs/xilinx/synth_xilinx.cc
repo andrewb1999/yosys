@@ -326,10 +326,6 @@ struct SynthXilinxPass : public ScriptPass
 			if (widemux != 0)
 				log_cmd_error("-widemux is not supported for family versal (it has no MUXF7/MUXF8).\n");
 			nowidelut = true;
-			if (!nosrl) {
-				log_warning("Shift register inference not yet supported for family versal.\n");
-				nosrl = true;
-			}
 		}
 
 		if (lut_size != 6) {
@@ -642,8 +638,9 @@ struct SynthXilinxPass : public ScriptPass
 			}
 			run("opt -full");
 
-			if (!nosrl || help_mode)
-				run("xilinx_srl -variable -minlen 3", "(skip if '-nosrl')");
+			// (not for versal: a variable-length shift register over 32 deep takes MUXF7s, which it lacks)
+			if ((!nosrl && family != "versal") || help_mode)
+				run("xilinx_srl -variable -minlen 3", "(skip if '-nosrl' or versal)");
 
 			std::string techmap_args = " -map +/techmap.v -D LUT_SIZE=" + lut_size_s;
 			if (help_mode)
@@ -724,6 +721,9 @@ struct SynthXilinxPass : public ScriptPass
 			//   has performed any necessary retiming
 			if (!nosrl || help_mode)
 				run("xilinx_srl -fixed -minlen 3", "(skip if '-nosrl')");
+			// Versal: each SRL's last stage in a flop, as Vivado maps them (cells_map.v)
+			if ((!nosrl && family == "versal") || help_mode)
+				run("setparam -set LASTFF 1 t:$__XILINX_SHREG_", "(only for versal, skip if '-nosrl')");
 			std::string techmap_args = "-map +/xilinx/lut_map.v -map +/xilinx/cells_map.v";
 			techmap_args += " -D LUT_WIDTH=" + lut_size_s;
 			if (help_mode)

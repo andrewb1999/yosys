@@ -32,6 +32,9 @@ module \$__XILINX_SHREG_ (input C, input D, input [31:0] L, input E, output Q, o
   parameter [DEPTH-1:0] INIT = 0;
   parameter CLKPOL = 1;
   parameter ENPOL = 2;
+  // LASTFF (synth_xilinx -family versal): a fixed-length shift register as Vivado maps it, its first DEPTH-1 stages
+  // in SRLs (SRLC32Es cascaded through Q31 past 32) and its last in a flop after them (an SRL's clock-to-output is slow)
+  parameter LASTFF = 0;
 
   // shregmap's INIT parameter shifts out LSB first;
   // however Xilinx expects MSB first
@@ -55,6 +58,16 @@ module \$__XILINX_SHREG_ (input C, input D, input [31:0] L, input E, output Q, o
       assign CE = E;
     else
       assign CE = 1'b1;
+    if (LASTFF && &_TECHMAP_CONSTMSK_L_ && DEPTH > 2) begin
+      // the first DEPTH-1 stages in SRLs (an SRL16E up to 16, SRLC32Es cascaded through Q31 beyond, at most 8 to a
+      // SLICEM), the last in a flop: Vivado's mapping
+      wire T;
+      \$__XILINX_SRL_GROUPS_ #(.DEPTH(DEPTH-1), .INIT(INIT_R[DEPTH-2:0]), .CLKPOL(CLKPOL)) fpga_srl (.C(C), .CE(CE), .D(D), .Q(T));
+      if (CLKPOL)
+        FDRE #(.INIT(INIT_R[DEPTH-1])) fpga_srl_ff (.D(T), .Q(Q), .C(C), .CE(CE), .R(1'b0));
+      else
+        FDRE_1 #(.INIT(INIT_R[DEPTH-1])) fpga_srl_ff (.D(T), .Q(Q), .C(C), .CE(CE), .R(1'b0));
+    end else
     if (DEPTH == 1) begin
       if (CLKPOL)
           FDRE #(.INIT(INIT_R)) _TECHMAP_REPLACE_ (.D(D), .Q(Q), .C(C), .CE(CE), .R(1'b0));
@@ -361,4 +374,40 @@ module \$__XILINX_MUXF78 (O, I0, I1, I2, I3, S0, S1);
     assign O = T0;
   else
     MUXF8 mux8 (.I0(T0), .I1(T1), .S(S1), .O(O));
+endmodule
+
+// LASTFF's shift register stages (INIT: stage 0, the one after D, in bit 0): cascades of up to 256 (one SLICEM's 8
+// LUTs), the next cascade's D from the last one's Q (through the fabric).
+module \$__XILINX_SRL_GROUPS_ (input C, input CE, input D, output Q);
+  parameter DEPTH = 1;
+  parameter [DEPTH-1:0] INIT = 0;
+  parameter CLKPOL = 1;
+  generate
+    if (DEPTH <= 256)
+      \$__XILINX_SRL_CASC_ #(.DEPTH(DEPTH), .INIT(INIT), .CLKPOL(CLKPOL)) _TECHMAP_REPLACE_ (.C(C), .CE(CE), .D(D), .Q(Q));
+    else begin
+      wire T;
+      \$__XILINX_SRL_CASC_ #(.DEPTH(256), .INIT(INIT[255:0]), .CLKPOL(CLKPOL)) fpga_srl (.C(C), .CE(CE), .D(D), .Q(T));
+      \$__XILINX_SRL_GROUPS_ #(.DEPTH(DEPTH-256), .INIT(INIT[DEPTH-1:256]), .CLKPOL(CLKPOL)) fpga_srl_rest (.C(C), .CE(CE), .D(T), .Q(Q));
+    end
+  endgenerate
+endmodule
+
+// One cascade (DEPTH 1 to 256): an SRL16E up to 16, an SRLC32E up to 32, beyond an SRLC32E of 32 whose Q31 feeds the rest.
+module \$__XILINX_SRL_CASC_ (input C, input CE, input D, output Q);
+  parameter DEPTH = 1;
+  parameter [DEPTH-1:0] INIT = 0;
+  parameter CLKPOL = 1;
+  localparam [4:0] A = DEPTH > 32 ? 31 : DEPTH - 1;
+  generate
+    if (DEPTH <= 16)
+      SRL16E #(.INIT(INIT), .IS_CLK_INVERTED(~CLKPOL[0])) _TECHMAP_REPLACE_ (.A0(A[0]), .A1(A[1]), .A2(A[2]), .A3(A[3]), .CE(CE), .CLK(C), .D(D), .Q(Q));
+    else if (DEPTH <= 32)
+      SRLC32E #(.INIT(INIT), .IS_CLK_INVERTED(~CLKPOL[0])) _TECHMAP_REPLACE_ (.A(A), .CE(CE), .CLK(C), .D(D), .Q(Q));
+    else begin
+      wire T;
+      SRLC32E #(.INIT(INIT[31:0]), .IS_CLK_INVERTED(~CLKPOL[0])) fpga_srl (.A(A), .CE(CE), .CLK(C), .D(D), .Q31(T));
+      \$__XILINX_SRL_CASC_ #(.DEPTH(DEPTH-32), .INIT(INIT[DEPTH-1:32]), .CLKPOL(CLKPOL)) fpga_srl_rest (.C(C), .CE(CE), .D(T), .Q(Q));
+    end
+  endgenerate
 endmodule
