@@ -94,6 +94,9 @@ yosys_pass(synth_xilinx
 		brams_xc6v_map.v
 		brams_xcu_map.v
 
+		brams_versal.txt
+		brams_versal_map.v
+
 		urams.txt
 		urams_map.v
 

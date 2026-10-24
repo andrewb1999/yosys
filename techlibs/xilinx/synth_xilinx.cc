@@ -563,9 +563,11 @@ struct SynthXilinxPass : public ScriptPass
 					params += " -D HAS_MIXWIDTH_SDP";
 					brams_map = "+/xilinx/brams_xc6v_map.v";
 				} else if (family == "versal") {
-					// No memory primitives described yet: memories become flops.
+					// Block RAMs (RAMB18E5, RAMB36E5); no LUT RAMs described yet: those memories become flops.
+					params += " -logic-cost-rom 0.015625";
+					params += " -lib +/xilinx/brams_versal.txt";
 					lutrams_map.clear();
-					brams_map.clear();
+					brams_map = "+/xilinx/brams_versal_map.v";
 				} else if (family == "xcu" || family == "xcup") {
 					params += " -logic-cost-rom 0.015625";
 					params += " -lib +/xilinx/lutrams_xcu.txt";

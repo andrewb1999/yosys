@@ -1,0 +1,67 @@
+# Block RAMs for Versal (RAMB18E5, RAMB36E5; brams_versal_map.v): Ultrascale's (brams_xc4v.txt with
+# HAS_SIZE_36 and HAS_MIXWIDTH_SDP) in 9-bit units only (widths 9, 18 and 36, 72 in simple dual port:
+# Versal has no 1, 2 and 4-bit modes), without cascades or address enables, and with the read
+# data latch at 0 before the first read (no INIT_A/INIT_B). abits is for the narrowest width (2K x 9 and 4K x 9).
+
+ram block $__XILINX_BLOCKRAM_TDP_ {
+	byte 9;
+	option "MODE" "HALF" {
+		abits 11;
+		widths 9 18 per_port;
+		cost 129;
+	}
+	option "MODE" "FULL" {
+		abits 12;
+		widths 9 18 36 per_port;
+		cost 257;
+	}
+	init any;
+	port srsw "A" "B" {
+		width mix;
+		clock posedge;
+		clken;
+		rdsrst any gated_clken;
+		rdinit zero;
+		portoption "WRITE_MODE" "NO_CHANGE" {
+			rdwr no_change;
+		}
+		portoption "WRITE_MODE" "WRITE_FIRST" {
+			rdwr new;
+		}
+		portoption "WRITE_MODE" "READ_FIRST" {
+			rdwr old;
+			wrtrans all old;
+		}
+		optional_rw;
+	}
+}
+
+ram block $__XILINX_BLOCKRAM_SDP_ {
+	byte 9;
+	option "MODE" "HALF" {
+		abits 11;
+		widths 9 18 36 per_port;
+		cost 129;
+	}
+	option "MODE" "FULL" {
+		abits 12;
+		widths 9 18 36 72 per_port;
+		cost 257;
+	}
+	init any;
+	port sw "W" {
+		clock posedge;
+		clken;
+		option "WRITE_MODE" "READ_FIRST" {
+			wrtrans all old;
+		}
+		optional;
+	}
+	port sr "R" {
+		clock posedge;
+		clken;
+		rdsrst any gated_clken;
+		rdinit zero;
+		optional;
+	}
+}
