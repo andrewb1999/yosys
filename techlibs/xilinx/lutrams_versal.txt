@@ -2,7 +2,9 @@
 # and the write port, a whole SLICEM) up to 32 words, RAM64M8 (seven 64x1) for
 # 64, several of them for deeper ones (memory_libmap decodes the upper address
 # bits). The corresponding mapping file is lutrams_versal_map.v, which trims a
-# cell using half its bits or less to RAM32M or RAM64M (half a SLICEM).
+# cell using half its bits or less to RAM32M or RAM64M (half a SLICEM), and one
+# using a bit (two for 32 words) to RAM64X1D or RAM32X1Ds (RAM64X1S, RAM32X1S
+# when it reads where it writes).
 
 # Simple dual port RAMs.
 

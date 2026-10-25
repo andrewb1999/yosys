@@ -1,7 +1,8 @@
 // LUT RAMs for Versal. The definitions are in lutrams_versal.txt.
 // A cell using no more than half of its read ports' bits becomes the
-// half-SLICEM primitive (RAM32M16 -> RAM32M, RAM64M8 -> RAM64M), as Vivado
-// trims them.
+// half-SLICEM primitive (RAM32M16 -> RAM32M, RAM64M8 -> RAM64M), and one
+// using a single bit (two for 32 words) a RAM64X1D (RAM32X1D per bit), or a
+// RAM64X1S (RAM32X1S) when it reads where it writes, as Vivado trims them.
 
 
 module $__XILINX_LUTRAM_SDP_ (...);
@@ -10,6 +11,9 @@ parameter INIT = 0;
 parameter OPTION_ABITS = 5;
 parameter WIDTH = 14;
 parameter BITS_USED = 0;
+parameter _TECHMAP_BITS_CONNMAP_ = 0;
+parameter [OPTION_ABITS*_TECHMAP_BITS_CONNMAP_-1:0] _TECHMAP_CONNMAP_PORT_R_ADDR_ = 0;
+parameter [OPTION_ABITS*_TECHMAP_BITS_CONNMAP_-1:0] _TECHMAP_CONNMAP_PORT_W_ADDR_ = 0;
 
 input [WIDTH-1:0] PORT_W_WR_DATA;
 input [OPTION_ABITS-1:0] PORT_W_ADDR;
@@ -33,9 +37,108 @@ function [(2 << OPTION_ABITS)-1:0] init_slice2;
 		init_slice2[2 * i +: 2] = INIT[i * WIDTH + idx * 2 +: 2];
 endfunction
 
+function integer popcount;
+	input [WIDTH-1:0] v;
+	integer i;
+	begin
+		popcount = 0;
+		for (i = 0; i < WIDTH; i = i + 1)
+			popcount = popcount + v[i];
+	end
+endfunction
+
+// The lowest and highest bits used.
+function integer lo_bit;
+	input [WIDTH-1:0] v;
+	integer i;
+	begin
+		lo_bit = 0;
+		for (i = WIDTH - 1; i >= 0; i = i - 1)
+			if (v[i])
+				lo_bit = i;
+	end
+endfunction
+
+function integer hi_bit;
+	input [WIDTH-1:0] v;
+	integer i;
+	begin
+		hi_bit = 0;
+		for (i = 0; i < WIDTH; i = i + 1)
+			if (v[i])
+				hi_bit = i;
+	end
+endfunction
+
+localparam USED = popcount(BITS_USED);
+localparam LO = lo_bit(BITS_USED);
+localparam HI = hi_bit(BITS_USED);
+localparam SINGLE = USED == 1 && _TECHMAP_CONNMAP_PORT_R_ADDR_ == _TECHMAP_CONNMAP_PORT_W_ADDR_;
+
 generate
 case (OPTION_ABITS)
-5: if (BITS_USED[13:6] == 0)
+5: if (SINGLE)
+	RAM32X1S
+	#(
+		.INIT(init_slice(LO)),
+	)
+	_TECHMAP_REPLACE_
+	(
+		.A0(PORT_W_ADDR[0]),
+		.A1(PORT_W_ADDR[1]),
+		.A2(PORT_W_ADDR[2]),
+		.A3(PORT_W_ADDR[3]),
+		.A4(PORT_W_ADDR[4]),
+		.D(PORT_W_WR_DATA[LO]),
+		.O(PORT_R_RD_DATA[LO]),
+		.WE(PORT_W_WR_EN),
+		.WCLK(PORT_W_CLK),
+	);
+else if (USED <= 2) begin
+	RAM32X1D
+	#(
+		.INIT(init_slice(LO)),
+	)
+	_TECHMAP_REPLACE_
+	(
+		.A0(PORT_W_ADDR[0]),
+		.A1(PORT_W_ADDR[1]),
+		.A2(PORT_W_ADDR[2]),
+		.A3(PORT_W_ADDR[3]),
+		.A4(PORT_W_ADDR[4]),
+		.D(PORT_W_WR_DATA[LO]),
+		.WE(PORT_W_WR_EN),
+		.WCLK(PORT_W_CLK),
+		.DPRA0(PORT_R_ADDR[0]),
+		.DPRA1(PORT_R_ADDR[1]),
+		.DPRA2(PORT_R_ADDR[2]),
+		.DPRA3(PORT_R_ADDR[3]),
+		.DPRA4(PORT_R_ADDR[4]),
+		.DPO(PORT_R_RD_DATA[LO]),
+	);
+	if (USED == 2)
+		RAM32X1D
+		#(
+			.INIT(init_slice(HI)),
+		)
+		\_TECHMAP_REPLACE_.hi
+		(
+			.A0(PORT_W_ADDR[0]),
+			.A1(PORT_W_ADDR[1]),
+			.A2(PORT_W_ADDR[2]),
+			.A3(PORT_W_ADDR[3]),
+			.A4(PORT_W_ADDR[4]),
+			.D(PORT_W_WR_DATA[HI]),
+			.WE(PORT_W_WR_EN),
+			.WCLK(PORT_W_CLK),
+			.DPRA0(PORT_R_ADDR[0]),
+			.DPRA1(PORT_R_ADDR[1]),
+			.DPRA2(PORT_R_ADDR[2]),
+			.DPRA3(PORT_R_ADDR[3]),
+			.DPRA4(PORT_R_ADDR[4]),
+			.DPO(PORT_R_RD_DATA[HI]),
+		);
+end else if (BITS_USED[13:6] == 0)
 	RAM32M
 	#(
 		.INIT_C(init_slice2(0)),
@@ -95,7 +198,49 @@ else
 		.WE(PORT_W_WR_EN),
 		.WCLK(PORT_W_CLK),
 	);
-6: if (BITS_USED[6:3] == 0)
+6: if (SINGLE)
+	RAM64X1S
+	#(
+		.INIT(init_slice(LO)),
+	)
+	_TECHMAP_REPLACE_
+	(
+		.A0(PORT_W_ADDR[0]),
+		.A1(PORT_W_ADDR[1]),
+		.A2(PORT_W_ADDR[2]),
+		.A3(PORT_W_ADDR[3]),
+		.A4(PORT_W_ADDR[4]),
+		.A5(PORT_W_ADDR[5]),
+		.D(PORT_W_WR_DATA[LO]),
+		.O(PORT_R_RD_DATA[LO]),
+		.WE(PORT_W_WR_EN),
+		.WCLK(PORT_W_CLK),
+	);
+else if (USED == 1)
+	RAM64X1D
+	#(
+		.INIT(init_slice(LO)),
+	)
+	_TECHMAP_REPLACE_
+	(
+		.A0(PORT_W_ADDR[0]),
+		.A1(PORT_W_ADDR[1]),
+		.A2(PORT_W_ADDR[2]),
+		.A3(PORT_W_ADDR[3]),
+		.A4(PORT_W_ADDR[4]),
+		.A5(PORT_W_ADDR[5]),
+		.D(PORT_W_WR_DATA[LO]),
+		.WE(PORT_W_WR_EN),
+		.WCLK(PORT_W_CLK),
+		.DPRA0(PORT_R_ADDR[0]),
+		.DPRA1(PORT_R_ADDR[1]),
+		.DPRA2(PORT_R_ADDR[2]),
+		.DPRA3(PORT_R_ADDR[3]),
+		.DPRA4(PORT_R_ADDR[4]),
+		.DPRA5(PORT_R_ADDR[5]),
+		.DPO(PORT_R_RD_DATA[LO]),
+	);
+else if (BITS_USED[6:3] == 0)
 	RAM64M
 	#(
 		.INIT_C(init_slice(0)),
