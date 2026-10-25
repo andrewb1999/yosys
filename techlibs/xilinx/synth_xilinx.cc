@@ -63,9 +63,9 @@ struct SynthXilinxPass : public ScriptPass
 		log("        run synthesis for the specified Xilinx architecture\n");
 		log("        generate the synthesis netlist for the specified family.\n");
 		log("        supported values:\n");
-		log("        - versal: Versal (EXPERIMENTAL: carry chains, DSP58 multipliers, LUT\n");
-		log("          RAMs (RAM32M16, RAM64M8), block RAMs, UltraRAMs and fixed shift\n");
-		log("          registers)\n");
+		log("        - versal: Versal (EXPERIMENTAL: carry chains, DSP58 multipliers (wider\n");
+		log("          ones on DSP58 cascades), LUT RAMs (RAM32M16, RAM64M8), block RAMs,\n");
+		log("          UltraRAMs and fixed shift registers)\n");
 		log("        - xcup: Ultrascale Plus\n");
 		log("        - xcu: Ultrascale\n");
 		log("        - xc7: Series 7 (default)\n");
@@ -419,6 +419,9 @@ struct SynthXilinxPass : public ScriptPass
 				run("alumacc -macc-only");
 				run("maccmap -unmap");
 				run("opt_clean");
+				// wide multipliers on DSP58 cascades, as Vivado builds them
+				if (family == "versal" || help_mode)
+					run("xilinx_widemul", "(versal only)");
 				// NB: Xilinx multipliers are signed only
 				if (help_mode)
 					run("techmap -map +/mul2dsp.v -map +/xilinx/{family}_dsp_map.v {options}");
@@ -458,7 +461,8 @@ struct SynthXilinxPass : public ScriptPass
 						"-D DSP_SIGNEDONLY=1 -D DSP_NAME=$__MUL25X18");
 				else if (family == "versal")
 					// No DSP_A_MAXWIDTH_PARTIAL: xilinx_dsp does not build DSP58
-					// cascades, so the partial products are summed in the fabric
+					// cascades, so the partial products of what xilinx_widemul
+					// leaves are summed in the fabric
 					run("techmap -map +/mul2dsp.v -map +/xilinx/versal_dsp_map.v -D DSP_A_MAXWIDTH=27 -D DSP_B_MAXWIDTH=24 "
 						"-D DSP_A_MINWIDTH=2 -D DSP_B_MINWIDTH=2 " // Blocks Nx1 multipliers
 						"-D DSP_Y_MINWIDTH=9 " // UG901 suggests small multiplies are those 4x4 and smaller
@@ -481,6 +485,8 @@ struct SynthXilinxPass : public ScriptPass
 					run("xilinx_dsp -family <family>");
 				else
 					run("xilinx_dsp -family " + family);
+				if (family == "versal" || help_mode)
+					run("setattr -unset xilinx_widemul", "(versal only)");
 				run("chtype -set $mul t:$__soft_mul");
 			}
 		}

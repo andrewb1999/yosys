@@ -816,6 +816,18 @@ struct XilinxDspPass : public Pass {
 			if (design->scratchpad_get_bool("xilinx_dsp.multonly"))
 				continue;
 
+			// The DSP58s xilinx_widemul builds are complete (their registers
+			//   and cascades as Vivado sets them up): leave them out.
+			//   Collected anew for each step below, as each removes cells
+			IdString widemul = design->twines().add("\\xilinx_widemul");
+			auto cells = [&]() {
+				std::vector<Cell *> cells;
+				for (auto cell : module->selected_cells())
+					if (!cell->get_bool_attribute(widemul))
+						cells.push_back(cell);
+				return cells;
+			};
+
 			// Experimental feature: pack $add/$sub cells with
 			//   (* use_dsp48="simd" *) into DSP48E1's using its
 			//   SIMD feature
@@ -826,10 +838,10 @@ struct XilinxDspPass : public Pass {
 			// post-adder, pattern detector, etc.) except for CREG
 			if (family == "xc7" || family == "versal") {
 				MatchContext ctx(module);
-				XilinxDspPack(ctx, module->selected_cells()).run(xilinx_dsp_pack);
+				XilinxDspPack(ctx, cells()).run(xilinx_dsp_pack);
 			} else if (family == "xc6s" || family == "xc3sda") {
 				MatchContext ctx(module);
-				XilinxDsp48aPack(ctx, module->selected_cells()).run(xilinx_dsp48a_pack);
+				XilinxDsp48aPack(ctx, cells()).run(xilinx_dsp48a_pack);
 			}
 			// Separating out CREG packing is necessary since there
 			//   is no guarantee that the cell ordering corresponds
@@ -841,14 +853,14 @@ struct XilinxDspPass : public Pass {
 			//   yet
 			{
 				MatchContext ctx(module);
-				XilinxDspPackC(ctx, module->selected_cells()).run(xilinx_dsp_packC);
+				XilinxDspPackC(ctx, cells()).run(xilinx_dsp_packC);
 			}
 			// Lastly, identify and utilise PCOUT -> PCIN,
 			//   ACOUT -> ACIN, and BCOUT-> BCIN dedicated cascade
 			//   chains
 			{
 				MatchContext ctx(module);
-				XilinxDspCascade(ctx, module->selected_cells()).run();
+				XilinxDspCascade(ctx, cells()).run();
 			}
 		}
 	}

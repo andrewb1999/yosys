@@ -4,6 +4,9 @@ yosys_pass(xilinx_dffopt
 yosys_pass(xilinx_lutcy
 	xilinx_lutcy.cc
 )
+yosys_pass(xilinx_widemul
+	xilinx_widemul.cc
+)
 yosys_pass(xilinx_dsp
 	xilinx_dsp.cc
 	xilinx_dsp.h
@@ -64,6 +67,7 @@ yosys_pass(synth_xilinx
 		write_json
 		xilinx_dffopt
 		xilinx_lutcy
+		xilinx_widemul
 		xilinx_dsp
 		xilinx_srl
 		zinit
