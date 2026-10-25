@@ -80,6 +80,7 @@ yosys_pass(synth_xilinx
 		lutrams_xc5v.txt
 		lutrams_xcu.txt
 		lutrams_versal.txt
+		lutrams_versal_map.v
 		lutrams_xc5v_map.v
 
 		brams_xcv.txt
