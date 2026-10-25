@@ -38,6 +38,9 @@ yosys_pass(opt
 yosys_pass(opt_mem
 	opt_mem.cc
 )
+yosys_pass(opt_deadbits
+	opt_deadbits.cc
+)
 yosys_pass(opt_mem_feedback
 	opt_mem_feedback.cc
 )

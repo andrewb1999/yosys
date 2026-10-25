@@ -46,6 +46,7 @@ yosys_pass(synth_xilinx
 		muxpack
 		opt
 		opt_clean
+		opt_deadbits
 		opt_expr
 		opt_lut_ins
 		peepopt

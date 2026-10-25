@@ -390,6 +390,10 @@ struct SynthXilinxPass : public ScriptPass
 			run("opt_clean");
 			run("opt -nodffe -nosdff");
 			run("fsm");
+			// Dead bits (a loop-carried register's that only feed it) out before DSP mapping, so that their
+			// multipliers and memories narrow, not just lose their dead cells once bit-level
+			if (family == "versal" || help_mode)
+				run("opt_deadbits", "(versal only)");
 			run("opt");
 			if (help_mode)
 				run("wreduce [-keepdc]", "(option for '-widemux')");
