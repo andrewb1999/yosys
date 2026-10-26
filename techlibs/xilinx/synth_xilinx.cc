@@ -375,6 +375,9 @@ struct SynthXilinxPass : public ScriptPass
 
 		if (check_label("prepare")) {
 			run("proc");
+			// Vivado's USE_DSP from modules (and wires) onto their arithmetic cells, while the modules are there
+			if (family == "versal" || help_mode)
+				run("xilinx_use_dsp", "(versal only)");
 			if (flatten || help_mode) {
 				run("check");
 				run("flatten", "(with '-flatten')");
@@ -463,7 +466,10 @@ struct SynthXilinxPass : public ScriptPass
 						"-D DSP_A_MINWIDTH=2 -D DSP_B_MINWIDTH=2 " // Blocks Nx1 multipliers
 						"-D DSP_Y_MINWIDTH=9 " // UG901 suggests small multiplies are those 4x4 and smaller
 						"-D DSP_SIGNEDONLY=1 -D DSP_NAME=$__MUL25X18");
-				else if (family == "versal")
+				else if (family == "versal") {
+					// USE_DSP = "yes" (xilinx_use_dsp): a DSP58 whatever the width, as Vivado
+					run("techmap -map +/mul2dsp.v -map +/xilinx/versal_dsp_map.v -D DSP_A_MAXWIDTH=27 -D DSP_B_MAXWIDTH=24 "
+						"-D DSP_SIGNEDONLY=1 -D DSP_NAME=$__MUL27X24 t:$mul a:use_dsp=yes %i");
 					// No DSP_A_MAXWIDTH_PARTIAL: xilinx_dsp does not build DSP58
 					// cascades, so the partial products of what xilinx_widemul
 					// leaves are summed in the fabric
@@ -471,6 +477,7 @@ struct SynthXilinxPass : public ScriptPass
 						"-D DSP_A_MINWIDTH=2 -D DSP_B_MINWIDTH=2 " // Blocks Nx1 multipliers
 						"-D DSP_Y_MINWIDTH=9 " // UG901 suggests small multiplies are those 4x4 and smaller
 						"-D DSP_SIGNEDONLY=1 -D DSP_NAME=$__MUL27X24");
+				}
 				else if (family == "xcu" || family == "xcup")
 					run("techmap -map +/mul2dsp.v -map +/xilinx/xcu_dsp_map.v -D DSP_A_MAXWIDTH=27 -D DSP_B_MAXWIDTH=18 "
 						"-D DSP_A_MAXWIDTH_PARTIAL=18 "	// Partial multipliers are intentionally

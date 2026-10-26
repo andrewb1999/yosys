@@ -42,7 +42,7 @@ struct XilinxDspPackC : MatchPattern<XilinxDspPackC, XilinxDspPackCMatch>
 	XilinxDspPackC(MatchContext &ctx, const vector<Cell*> &cells) : MatchPattern(ctx, &XilinxDspPackC::match_dsp)
 	{
 		for (auto cell : cells) {
-			if (cell->type.in(ID::DSP48A, ID::DSP48A1, ID::DSP48E1) &&
+			if (cell->type.in(ID::DSP48A, ID::DSP48A1, ID::DSP48E1, ID::DSP58) &&
 					param(cell, ID::CREG).as_int() == 0 &&
 					nusers(port(cell, ID::C, SigSpec())) > 1)
 				dsp_cells.push_back(cell);

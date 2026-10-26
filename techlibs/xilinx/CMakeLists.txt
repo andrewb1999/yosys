@@ -7,6 +7,9 @@ yosys_pass(xilinx_lutcy
 yosys_pass(xilinx_widemul
 	xilinx_widemul.cc
 )
+yosys_pass(xilinx_use_dsp
+	xilinx_use_dsp.cc
+)
 yosys_pass(xilinx_dsp
 	xilinx_dsp.cc
 	xilinx_dsp.h
@@ -69,6 +72,7 @@ yosys_pass(synth_xilinx
 		xilinx_dffopt
 		xilinx_lutcy
 		xilinx_widemul
+		xilinx_use_dsp
 		xilinx_dsp
 		xilinx_srl
 		zinit

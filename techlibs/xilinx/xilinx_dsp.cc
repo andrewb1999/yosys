@@ -319,7 +319,9 @@ void xilinx_dsp_pack(XilinxDspPack &pm, const XilinxDspPack::Match &m)
 		SigSpec &opmode = cell->connections_.at(ID(OPMODE));
 		if (st.postAddMux) {
 			log_assert(st.ffP);
-			opmode[4] = st.postAddMux->getPort(ID::S);
+			// Z = 01S: P where the mux takes its P input, C where it takes the other
+			SigBit s = st.postAddMux->getPort(ID::S);
+			opmode[4] = st.postAddMuxAB == ID::A ? s : pm.module->NotGate(NEW_ID, s);
 			pm.autoremove(st.postAddMux);
 		}
 		else if (st.ffP && st.sigC == st.sigP)
@@ -330,11 +332,18 @@ void xilinx_dsp_pack(XilinxDspPack &pm, const XilinxDspPack::Match &m)
 		opmode[5] = State::S1;
 
 		if (opmode[4] != State::S0) {
+			int cw = cell->type == ID(DSP58) ? 58 : 48;
 			if (st.postAddMuxAB == ID::A)
-				st.sigC.extend_u0(48, st.postAdd->getParam(ID::B_SIGNED).as_bool());
+				st.sigC.extend_u0(cw, st.postAdd->getParam(ID::B_SIGNED).as_bool());
 			else
-				st.sigC.extend_u0(48, st.postAdd->getParam(ID::A_SIGNED).as_bool());
+				st.sigC.extend_u0(cw, st.postAdd->getParam(ID::A_SIGNED).as_bool());
 			cell->setPort(ID::C, st.sigC);
+			if (cell->type == ID(DSP58)) {
+				// versal_dsp_map.v leaves C as Vivado leaves an unused one, registered and never
+				// enabled (CREG 1, CEC 0): now combinational, for xilinx_dsp_CREG to give a register
+				cell->setParam(ID(CREG), 0);
+				cell->setPort(ID(CEC), State::S1);
+			}
 		}
 
 		pm.autoremove(st.postAdd);

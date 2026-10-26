@@ -49,12 +49,14 @@ void xilinx_dsp_code_ffM(Pattern &pm, const typename Pattern::Match &m)
 }
 
 template <typename Pattern>
-void xilinx_dsp_match_postAdd(Pattern &pm, const typename Pattern::Match &m, bool z_mux_unused)
+void xilinx_dsp_match_postAdd(Pattern &pm, const typename Pattern::Match &m, bool z_mux_unused, int alu_width = 48)
 {
 	using Match = typename Pattern::Match;
 	if (z_mux_unused) {
 		MatchFrame frame(pm.ctx);
 		for (auto &[postAdd, AB] : pm.candidates(pm.postAdd_index.find(m.sigP[0]))) {
+			if (GetSize(pm.port(postAdd, ID::Y)) > alu_width)
+				continue;
 			if (GetSize(pm.port(postAdd, AB)) < GetSize(m.sigP))
 				continue;
 			if (pm.port(postAdd, AB).extract(0, GetSize(m.sigP)) != m.sigP)

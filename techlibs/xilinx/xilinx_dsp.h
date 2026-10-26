@@ -9,7 +9,8 @@ YOSYS_NAMESPACE_BEGIN
 //   forms the `xilinx_dsp` pass described in xilinx_dsp.cc
 // At a high level, it works as follows:
 //   ( 1) Starting from a DSP48E1 cell (or a DSP58, for which only the
-//        A, B, M and P registers are packed: steps 2, 4, 5, 7 and 9)
+//        A, B, M and P registers are packed: steps 2, 4, 5, 7 and 9; and,
+//        when marked use_dsp = "yes", its post-adder: steps 8 and 10)
 //   ( 2) Match the driver of the 'A' input to a possible $sdffe cell (ADREG)
 //        If ADREG matched, treat 'A' input as input of ADREG
 //   ( 3) Match the driver of the 'A' and 'D' inputs for a possible $add cell
@@ -127,7 +128,7 @@ struct XilinxDspPack : MatchPattern<XilinxDspPack, XilinxDspPackMatch>
 					// A port has to be 30 bits or less
 					GetSize(port(cell, ID::B)) <= 30)
 				preSub_index.add(port(cell, ID::Y), cell);
-			if (cell->type.in(ID($add)) && GetSize(port(cell, ID::Y)) <= 48)
+			if (cell->type.in(ID($add)) && GetSize(port(cell, ID::Y)) <= 58)
 				for (IdString AB : {ID::A, ID::B})
 					if (nusers(port(cell, AB)) == 2)
 						postAdd_index.add(port(cell, AB)[0], {cell, AB});
@@ -155,7 +156,7 @@ struct XilinxDspPack : MatchPattern<XilinxDspPack, XilinxDspPackMatch>
 				port(m.dsp, ID::INMODE, Const(0, 5)).is_fully_zero();
 	}
 
-	// (1) Starting from a DSP48E1 cell (or a DSP58: registers only)
+	// (1) Starting from a DSP48E1 cell (or a DSP58)
 	void match_dsp(const Match &m)
 	{
 		match_each(m, dsp_cells, &Match::dsp, &XilinxDspPack::code_signals);
@@ -311,9 +312,14 @@ struct XilinxDspPack : MatchPattern<XilinxDspPack, XilinxDspPackMatch>
 	//      recognised in xilinx_dsp.cc).
 	void match_postAdd(const Match &m)
 	{
+		// (DSP58, the same Z mux in OPMODE[6:4] and a 58-bit ALU: for USE_DSP's
+		//  multipliers, xilinx_use_dsp; the others keep their adders in the
+		//  fabric)
+		bool dsp58 = m.dsp->type == ID::DSP58;
+		bool usable = !dsp58 || m.dsp->get_string_attribute(ID(use_dsp)) == "yes";
 		// Ensure that Z mux is not already used
-		xilinx_dsp_match_postAdd(*this, m, m.dsp->type == ID::DSP48E1 &&
-				port(m.dsp, ID::OPMODE, SigSpec(0, 7)).extract(4,3).is_fully_zero());
+		xilinx_dsp_match_postAdd(*this, m, usable &&
+				port(m.dsp, ID::OPMODE, SigSpec(0, 7)).extract(4,3).is_fully_zero(), dsp58 ? 58 : 48);
 	}
 
 	void code_postAdd(const Match &m)
