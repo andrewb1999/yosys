@@ -378,6 +378,9 @@ struct SynthXilinxPass : public ScriptPass
 			// Vivado's USE_DSP from modules (and wires) onto their arithmetic cells, while the modules are there
 			if (family == "versal" || help_mode)
 				run("xilinx_use_dsp", "(versal only)");
+			// registers that only hold their value (configuration, by INIT) kept, as Vivado keeps them
+			if (family == "versal" || help_mode)
+				run("xilinx_cfg_regs", "(versal only)");
 			if (flatten || help_mode) {
 				run("check");
 				run("flatten", "(with '-flatten')");
