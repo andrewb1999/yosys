@@ -1,0 +1,36 @@
+# LUTs that only feed carry LUTs go into them
+read_verilog <<EOT
+module top(input [7:0] a, b, c, output [7:0] y);
+	assign y = (a & b) + c;
+endmodule
+EOT
+design -save read
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad
+design -load postopt
+cd top
+select -assert-count 8 t:LUT6CY
+select -assert-count 1 t:LOOKAHEAD8
+select -assert-none t:LUT6CY t:LOOKAHEAD8 %% t:* %D
+
+# -nolutcy keeps them
+design -load read
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad -nolutcy
+design -load postopt
+cd top
+select -assert-count 8 t:LUT2
+
+# So does a kept wire, which must not lose its driver, or an output port
+design -reset
+read_verilog <<EOT
+module top(input [7:0] a, b, c, output [7:0] y, z);
+	(* keep *) wire [3:0] n = a[3:0] & b[3:0];
+	assign z[3:0] = a[7:4] & b[7:4];
+	assign z[7:4] = 4'd0;
+	assign y = {z[3:0], n} + c;
+endmodule
+EOT
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad
+design -load postopt
+cd top
+select -assert-count 8 t:LUT2
+select -assert-count 4 w:n %ci1 t:LUT2 %i

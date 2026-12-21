@@ -42,7 +42,8 @@ struct WideMulWorker {
 	dict<SigBit, std::pair<Cell *, int>> ff_of_q;
 	dict<Cell *, FfData> ffs;
 	dict<SigBit, pool<Cell *>> readers;
-	pool<SigBit> port_out;
+	// Bits of output ports and kept wires: their registers stay in the fabric.
+	pool<SigBit> visible;
 	// The clock of the multiplier's registers.
 	SigBit clock;
 	// The flop bits to remove once every multiplier is built (taken by one, no other can take them).
@@ -56,7 +57,7 @@ struct WideMulWorker {
 					for (auto bit : sigmap(conn.second))
 						if (bit.wire)
 							readers[bit].insert(cell);
-			if (!RTLIL::builtin_ff_cell_types().count(cell->type))
+			if (!cell->is_builtin_ff() || cell->has_keep_attr())
 				continue;
 			FfData ff(&initvals, cell);
 			if (!ff.has_clk || !ff.pol_clk || ff.has_arst || ff.has_srst || ff.has_sr || ff.has_aload ||
@@ -68,9 +69,9 @@ struct WideMulWorker {
 				ff_of_q[q[i]] = {cell, i};
 		}
 		for (auto wire : module->wires())
-			if (wire->port_output)
+			if (wire->port_output || wire->get_bool_attribute(ID::keep))
 				for (auto bit : sigmap(wire))
-					port_out.insert(bit);
+					visible.insert(bit);
 	}
 
 	// The flops holding `sig` (its constant bits aside), each bit read only by `reader`: a stage, or false.
@@ -84,7 +85,7 @@ struct WideMulWorker {
 				continue;
 			}
 			auto it = ff_of_q.find(bit);
-			if (it == ff_of_q.end() || port_out.count(bit) || readers[bit] != pool<Cell *>{reader} || taken(it->second))
+			if (it == ff_of_q.end() || visible.count(bit) || readers[bit] != pool<Cell *>{reader} || taken(it->second))
 				return false;
 			const FfData &ff = ffs.at(it->second.first);
 			SigBit ce = ff.has_ce ? sigmap(ff.sig_ce[0]) : SigBit(State::S1);
@@ -103,7 +104,7 @@ struct WideMulWorker {
 	bool stage_after(const SigSpec &sig, Stage &st) {
 		st = Stage();
 		for (auto bit : sigmap(sig)) {
-			if (!bit.wire || port_out.count(bit) || GetSize(readers[bit]) != 1)
+			if (!bit.wire || visible.count(bit) || GetSize(readers[bit]) != 1)
 				return false;
 			Cell *cell = *readers[bit].begin();
 			if (!ffs.count(cell))
@@ -341,12 +342,12 @@ struct XilinxWidemulPass : public Pass {
 		log("(PCOUT -> PCIN, shifted right by 23, and its A operand ACOUT -> ACIN) into the\n");
 		log("one adding the first operand's low half times the second's high half, and the\n");
 		log("second's low half times the first's high half, their low bits added in the\n");
-		log("fabric. Plain registers on both operands (a clock, no reset, no initial value)\n");
-		log("go in the DSP58s' operand registers, and the product's chain of such registers,\n");
-		log("up to three, where Vivado puts them: the first into the product registers before\n");
-		log("the sum (its low bits' staying in the fabric), or, with three and the operands\n");
-		log("registered, all of them, the sum too, into the DSP58s. The DSP58s carry the\n");
-		log("attribute xilinx_widemul, which xilinx_dsp leaves alone.\n");
+		log("fabric. Plain registers on both operands (a clock, no reset, no initial value,\n");
+		log("no keep) go in the DSP58s' operand registers, and the product's chain of such\n");
+		log("registers, up to three, where Vivado puts them: the first into the product\n");
+		log("registers before the sum (its low bits' staying in the fabric), or, with three\n");
+		log("and the operands registered, all of them, the sum too, into the DSP58s. The\n");
+		log("DSP58s carry the attribute xilinx_widemul, which xilinx_dsp leaves alone.\n");
 		log("\n");
 	}
 	void execute(std::vector<std::string> args, RTLIL::Design *design) override

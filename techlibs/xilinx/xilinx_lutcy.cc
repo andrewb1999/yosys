@@ -111,7 +111,9 @@ struct XilinxLutcyPass : public Pass {
 		log("nothing but LUT6CY bit inputs (I0..I3; I4 is the carry-in), and each of those\n");
 		log("LUT6CYs can take its inputs on the pins it frees and the ones tied off, the\n");
 		log("LUT goes and the LUT6CYs' tables compute it. Repeats until nothing more fits\n");
-		log("(a LUT's own inputs may then go the same way). Operates on post-techmap cells.\n");
+		log("(a LUT's own inputs may then go the same way). LUTs and LUT6CYs with the keep\n");
+		log("attribute, and LUTs driving a wire with it, are left alone. Operates on\n");
+		log("post-techmap cells.\n");
 		log("\n");
 	}
 	void execute(std::vector<std::string> args, RTLIL::Design *design) override
@@ -155,8 +157,9 @@ struct XilinxLutcyPass : public Pass {
 						lut_of[sigmap(cell->getPort(ID::O))] = l;
 					}
 				}
+				// Output ports and kept wires read their bits too: the LUT driving one stays.
 				for (auto wire : module->wires())
-					if (wire->port_output)
+					if (wire->port_output || wire->get_bool_attribute(ID::keep))
 						for (auto bit : sigmap(wire))
 							if (bit.wire)
 								uses[bit]++;
