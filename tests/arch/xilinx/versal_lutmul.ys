@@ -1,0 +1,95 @@
+# Multipliers without a DSP: carry chains adding two partial product rows each,
+# and their sums, up to four, two by two
+read_verilog <<EOT
+module mulu(input [7:0] a, b, output [15:0] y); assign y = a * b; endmodule
+module muls(input signed [7:0] a, b, output signed [15:0] y); assign y = a * b; endmodule
+module odd(input signed [8:0] a, input signed [4:0] b, output signed [13:0] y); assign y = a * b; endmodule
+module trunc(input signed [6:0] a, b, output signed [7:0] y); assign y = a * b; endmodule
+module sub(input signed [3:0] a, b, input signed [6:0] c, output signed [8:0] y); assign y = c - a * b; endmodule
+module constu(input [7:0] a, output [15:0] y); assign y = a * 8'd187; endmodule
+module consts(input signed [7:0] a, output signed [15:0] y); assign y = a * -8'sd113; endmodule
+module sums(input signed [2:0] a, b, c, d, input signed [4:0] e, output signed [6:0] y); assign y = e - a * b + c * d; endmodule
+module mul16(input signed [15:0] a, b, output signed [31:0] y); assign y = a * b; endmodule
+EOT
+design -save read
+design -load read
+hierarchy -top mulu
+proc
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad -nodsp
+design -load postopt
+cd mulu
+select -assert-count 64 t:LUT6CY
+
+design -load read
+hierarchy -top muls
+proc
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad -nodsp
+design -load postopt
+cd muls
+select -assert-count 68 t:LUT6CY
+
+design -load read
+hierarchy -top odd
+proc
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad -nodsp
+design -load postopt
+cd odd
+select -assert-min 1 t:LUT6CY
+
+design -load read
+hierarchy -top trunc
+proc
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad -nodsp
+design -load postopt
+cd trunc
+select -assert-min 1 t:LUT6CY
+
+design -load read
+hierarchy -top sub
+proc
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad -nodsp
+design -load postopt
+cd sub
+select -assert-min 1 t:LUT6CY
+
+design -load read
+hierarchy -top constu
+proc
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad -nodsp
+design -load postopt
+cd constu
+select -assert-min 1 t:LUT6CY
+
+design -load read
+hierarchy -top consts
+proc
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad -nodsp
+design -load postopt
+cd consts
+select -assert-min 1 t:LUT6CY
+
+# More than four: LUT compressors, unless -lutmul-area
+design -load read
+hierarchy -top sums
+proc
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad -nodsp
+design -load postopt
+cd sums
+select -assert-min 1 t:LUT3 t:LUT4 t:LUT5 t:LUT6 %u %u %u
+
+design -load read
+synth_xilinx -family versal -noiopad -nodsp -top mul16
+cd mul16
+select -assert-count 168 t:LUT6CY
+select -assert-max 380 t:LUT*
+
+design -load read
+synth_xilinx -family versal -noiopad -nodsp -lutmul-area -top mul16
+cd mul16
+select -assert-count 272 t:LUT6CY
+select -assert-max 280 t:LUT*
+
+design -load read
+synth_xilinx -family versal -noiopad -nodsp -nolutmul -top mulu
+cd mulu
+select -assert-count 16 t:LUT6CY

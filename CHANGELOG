@@ -9,10 +9,12 @@ Yosys 0.72 .. Yosys 0.73-dev
       chains, DSP58 multipliers, LUT RAMs, block RAMs, UltraRAMs and shift
       registers.
     - Added "-nolutcy" to "synth_xilinx" pass.
+    - Added "-nolutmul" and "-lutmul-area" to "synth_xilinx" pass.
     - Added "-family versal" to "xilinx_dsp" pass.
     - Added "opt_deadbits" pass to remove logic that only feeds dead bits.
-    - Added "xilinx_cfg_regs", "xilinx_lutcy", "xilinx_use_dsp" and
-      "xilinx_widemul" passes, run by "synth_xilinx -family versal".
+    - Added "xilinx_cfg_regs", "xilinx_lutcy", "xilinx_lutmul",
+      "xilinx_use_dsp" and "xilinx_widemul" passes, run by "synth_xilinx
+      -family versal".
 
  * Various
     - "opt_balance_tree" balances chains of adds that wrap at one width, and

@@ -10,6 +10,9 @@ yosys_pass(xilinx_widemul
 yosys_pass(xilinx_use_dsp
 	xilinx_use_dsp.cc
 )
+yosys_pass(xilinx_lutmul
+	xilinx_lutmul.cc
+)
 yosys_pass(xilinx_cfg_regs
 	xilinx_cfg_regs.cc
 )
@@ -74,6 +77,7 @@ yosys_pass(synth_xilinx
 		write_json
 		xilinx_dffopt
 		xilinx_lutcy
+		xilinx_lutmul
 		xilinx_widemul
 		xilinx_use_dsp
 		xilinx_cfg_regs

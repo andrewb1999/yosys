@@ -126,6 +126,13 @@ struct SynthXilinxPass : public ScriptPass
 		log("        do not absorb small LUTs into the carry LUTs that read them (versal only;\n");
 		log("        see xilinx_lutcy)\n");
 		log("\n");
+		log("    -nolutmul\n");
+		log("        do not build the multipliers left to LUTs from carry chains (versal only)\n");
+		log("\n");
+		log("    -lutmul-area\n");
+		log("        build them from carry chains only: fewer LUTs, but slower above 8 bits\n");
+		log("        (versal only)\n");
+		log("\n");
 		log("    -widemux <int>\n");
 		log("        enable inference of hard multiplexer resources (MUXF[78]) for muxes at\n");
 		log("        or above this number of inputs (minimum value 2, recommended value >= 5)\n");
@@ -153,7 +160,7 @@ struct SynthXilinxPass : public ScriptPass
 	}
 
 	std::string top_opt, edif_file, blif_file, json_file, family;
-	bool flatten, ise, noiopad, noclkbuf, nobram, nolutram, nosrl, nocarry, nowidelut, nodsp, uram, nolutcy;
+	bool flatten, ise, noiopad, noclkbuf, nobram, nolutram, nosrl, nocarry, nowidelut, nodsp, uram, nolutcy, nolutmul, lutmul_area;
 	bool dff;
 	bool flatten_before_abc;
 	int widemux;
@@ -179,6 +186,8 @@ struct SynthXilinxPass : public ScriptPass
 		nodsp = false;
 		uram = false;
 		nolutcy = false;
+		nolutmul = false;
+		lutmul_area = false;
 		dff = false;
 		flatten_before_abc = false;
 		widemux = 0;
@@ -283,6 +292,14 @@ struct SynthXilinxPass : public ScriptPass
 			}
 			if (args[argidx] == "-nolutcy") {
 				nolutcy = true;
+				continue;
+			}
+			if (args[argidx] == "-nolutmul") {
+				nolutmul = true;
+				continue;
+			}
+			if (args[argidx] == "-lutmul-area") {
+				lutmul_area = true;
 				continue;
 			}
 			if (args[argidx] == "-uram") {
@@ -534,6 +551,11 @@ struct SynthXilinxPass : public ScriptPass
 			run("alumacc");
 			run("share");
 			run("opt");
+			// multipliers left to LUTs on carry chains
+			if (help_mode)
+				run("xilinx_lutmul [-area]", "(only for versal, skip if '-nocarry' or '-nolutmul')");
+			else if (family == "versal" && !nocarry && !nolutmul)
+				run(std::string("xilinx_lutmul") + (lutmul_area ? " -area" : ""));
 			run("memory -nomap");
 			run("opt_clean");
 		}
