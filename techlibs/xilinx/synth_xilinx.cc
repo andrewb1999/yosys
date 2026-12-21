@@ -357,6 +357,16 @@ struct SynthXilinxPass : public ScriptPass
 		log_pop();
 	}
 
+	// Is there a cell whose type starts with prefix?
+	bool any_cell(const std::string &prefix)
+	{
+		for (auto module : active_design->selected_modules())
+			for (auto cell : module->selected_cells())
+				if (cell->type.str().compare(0, prefix.size(), prefix) == 0)
+					return true;
+		return false;
+	}
+
 	void script() override
 	{
 		std::string lut_size_s = std::to_string(lut_size);
@@ -627,11 +637,14 @@ struct SynthXilinxPass : public ScriptPass
 			}
 			run("memory_libmap" + params);
 			run("techmap -map " + lutrams_map);
-			run("techmap -map " + brams_map);
+			// Versal's block RAM and UltraRAM maps are slow to read (2.4 s):
+			// only when there is something to map
+			if (family != "versal" || any_cell("$__XILINX_BLOCKRAM_"))
+				run("techmap -map " + brams_map);
 			if (family == "xcup") {
 				run("techmap -map +/xilinx/urams_map.v");
 			}
-			if (family == "versal") {
+			if (family == "versal" && any_cell("$__XILINX_URAM_")) {
 				run("techmap -map +/xilinx/urams_versal_map.v");
 			}
 		}
