@@ -426,7 +426,13 @@ struct SynthXilinxPass : public ScriptPass
 			if (!nodsp || help_mode) {
 				run("memory_dff"); // xilinx_dsp will merge registers, reserve memory port registers first
 				// give every product its own adder for the DSP post-adder
-				run("alumacc -macc-only");
+				if (help_mode || family != "versal") {
+					run("alumacc -macc-only", "(on versal, only cells without use_dsp)");
+				} else {
+					// what xilinx_use_dsp marked stays as it is: the cells
+					// built here would lose the mark
+					run("alumacc -macc-only t:* a:use_dsp %d");
+				}
 				run("maccmap -unmap");
 				run("opt_clean");
 				// wide multipliers on DSP58 cascades, as Vivado builds them
@@ -470,7 +476,8 @@ struct SynthXilinxPass : public ScriptPass
 						"-D DSP_Y_MINWIDTH=9 " // UG901 suggests small multiplies are those 4x4 and smaller
 						"-D DSP_SIGNEDONLY=1 -D DSP_NAME=$__MUL25X18");
 				else if (family == "versal") {
-					// USE_DSP = "yes" (xilinx_use_dsp): a DSP58 whatever the width, as Vivado
+					// USE_DSP (xilinx_use_dsp), as Vivado: "yes", a DSP58 whatever
+					// the width; "no", none
 					run("techmap -map +/mul2dsp.v -map +/xilinx/versal_dsp_map.v -D DSP_A_MAXWIDTH=27 -D DSP_B_MAXWIDTH=24 "
 						"-D DSP_SIGNEDONLY=1 -D DSP_NAME=$__MUL27X24 t:$mul a:use_dsp=yes %i");
 					// No DSP_A_MAXWIDTH_PARTIAL: xilinx_dsp does not build DSP58
@@ -479,7 +486,7 @@ struct SynthXilinxPass : public ScriptPass
 					run("techmap -map +/mul2dsp.v -map +/xilinx/versal_dsp_map.v -D DSP_A_MAXWIDTH=27 -D DSP_B_MAXWIDTH=24 "
 						"-D DSP_A_MINWIDTH=2 -D DSP_B_MINWIDTH=2 " // Blocks Nx1 multipliers
 						"-D DSP_Y_MINWIDTH=9 " // UG901 suggests small multiplies are those 4x4 and smaller
-						"-D DSP_SIGNEDONLY=1 -D DSP_NAME=$__MUL27X24");
+						"-D DSP_SIGNEDONLY=1 -D DSP_NAME=$__MUL27X24 t:$mul a:use_dsp=no %d");
 				}
 				else if (family == "xcu" || family == "xcup")
 					run("techmap -map +/mul2dsp.v -map +/xilinx/xcu_dsp_map.v -D DSP_A_MAXWIDTH=27 -D DSP_B_MAXWIDTH=18 "

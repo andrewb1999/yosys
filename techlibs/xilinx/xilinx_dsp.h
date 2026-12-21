@@ -128,7 +128,9 @@ struct XilinxDspPack : MatchPattern<XilinxDspPack, XilinxDspPackMatch>
 					// A port has to be 30 bits or less
 					GetSize(port(cell, ID::B)) <= 30)
 				preSub_index.add(port(cell, ID::Y), cell);
-			if (cell->type.in(ID($add)) && GetSize(port(cell, ID::Y)) <= 58)
+			if (cell->type.in(ID($add)) && GetSize(port(cell, ID::Y)) <= 58 &&
+					// USE_DSP = "no" (xilinx_use_dsp)
+					cell->get_string_attribute(ID(use_dsp)) != "no")
 				for (IdString AB : {ID::A, ID::B})
 					if (nusers(port(cell, AB)) == 2)
 						postAdd_index.add(port(cell, AB)[0], {cell, AB});

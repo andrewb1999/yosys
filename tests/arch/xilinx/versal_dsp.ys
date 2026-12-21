@@ -167,3 +167,99 @@ cd top
 select -assert-count 1 t:DSP58 r:MREG=0 %i r:PREG=0 %i
 select -assert-count 2 t:FDSE
 select -assert-count 30 t:FDRE
+
+# An unregistered product and its adder in one DSP58
+design -reset
+read_verilog <<EOT
+(* USE_DSP = "yes" *)
+module top(input clk, input signed [5:0] a, b, input signed [31:0] c, output reg signed [31:0] y);
+	always @(posedge clk) y <= a * b + c;
+endmodule
+EOT
+synth_xilinx -family versal -noiopad
+cd top
+select -assert-count 1 t:DSP58 r:PREG=1'1 %i
+select -assert-none t:DSP58 t:BUFG %% t:* %D
+
+# USE_DSP = "no" on a module (not on those in it), a wire, or a register, as
+# Vivado 2026.1 reads it
+design -reset
+read_verilog <<EOT
+module mul(input clk, en, input signed [15:0] a, b, input signed [31:0] c, output signed [31:0] y);
+	assign y = a * b;
+endmodule
+(* use_dsp = "no" *)
+module mod_no(input clk, en, input signed [15:0] a, b, input signed [31:0] c, output signed [31:0] y);
+	assign y = a * b;
+endmodule
+(* use_dsp = "no" *)
+module wide_no(input clk, en, input signed [31:0] a, b, input signed [31:0] c, output signed [31:0] y);
+	assign y = a * b;
+endmodule
+(* use_dsp = "no" *)
+module parent_no(input clk, en, input signed [15:0] a, b, input signed [31:0] c, output signed [31:0] y);
+	mul u(clk, en, a, b, c, y);
+endmodule
+module wire_no(input clk, en, input signed [15:0] a, b, input signed [31:0] c, output signed [31:0] y);
+	(* USE_DSP = "NO" *) wire signed [31:0] p = a * b;
+	assign y = p;
+endmodule
+(* use_dsp = "no" *)
+module wire_yes(input clk, en, input signed [15:0] a, b, input signed [31:0] c, output signed [31:0] y);
+	(* use_dsp = "yes" *) wire signed [31:0] p = a * b;
+	assign y = p;
+endmodule
+(* use_dsp = "yes" *)
+module reg_no(input clk, en, input signed [15:0] a, b, input signed [31:0] c, output signed [31:0] y);
+	reg signed [31:0] m;
+	(* use_dsp = "no" *) reg signed [31:0] p;
+	always @(posedge clk) begin m <= a * b; if (en) p <= m; end
+	assign y = p;
+endmodule
+module both(input clk, en, input signed [15:0] a, b, input signed [31:0] c, output signed [31:0] y);
+	(* use_dsp = "no" *) wire signed [31:0] m = a * b;
+	(* use_dsp = "yes" *) reg signed [31:0] p;
+	always @(posedge clk) p <= m;
+	assign y = p;
+endmodule
+(* use_dsp = "yes" *)
+module sum_no(input clk, en, input signed [15:0] a, b, input signed [31:0] c, output signed [31:0] y);
+	wire signed [31:0] p = a * b;
+	(* use_dsp = "no" *) wire signed [31:0] s = p + c;
+	assign y = s;
+endmodule
+EOT
+design -save read
+
+design -load read
+synth_xilinx -family versal -noiopad -flatten -top mod_no
+select -assert-count 0 t:DSP58
+
+design -load read
+synth_xilinx -family versal -noiopad -flatten -top wide_no
+select -assert-count 0 t:DSP58
+
+design -load read
+synth_xilinx -family versal -noiopad -flatten -top wire_no
+select -assert-count 0 t:DSP58
+
+design -load read
+synth_xilinx -family versal -noiopad -flatten -top reg_no
+select -assert-count 0 t:DSP58
+
+design -load read
+synth_xilinx -family versal -noiopad -flatten -top both
+select -assert-count 0 t:DSP58
+
+design -load read
+synth_xilinx -family versal -noiopad -flatten -top parent_no
+select -assert-count 1 t:DSP58
+
+design -load read
+synth_xilinx -family versal -noiopad -flatten -top wire_yes
+select -assert-count 1 t:DSP58
+
+design -load read
+synth_xilinx -family versal -noiopad -flatten -top sum_no
+select -assert-count 1 t:DSP58
+select -assert-count 32 t:LUT6CY

@@ -359,7 +359,7 @@ struct XilinxWidemulPass : public Pass {
 			WideMulWorker worker(module);
 			std::vector<Cell *> muls;
 			for (auto cell : module->selected_cells())
-				if (cell->type == ID($mul))
+				if (cell->type == ID($mul) && cell->get_string_attribute(ID(use_dsp)) != "no")
 					muls.push_back(cell);
 			for (auto mul : muls)
 				worker.build(mul);
