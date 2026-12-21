@@ -193,6 +193,29 @@ struct DspFfIndex
 				continue;
 			SigSpec D = pm.port(ff, ID::D);
 			SigSpec Q = pm.port(ff, ID::Q);
+
+			// Abandon matches when another bit of the flop holds a copy of
+			// one of argD's bits (the sign extension of a product, say):
+			// once packed, that bit is no longer driven outside the DSP
+			pool<SigBit> argD_bits = argD.to_sigbit_pool();
+			int copies = 0;
+			for (auto b : D)
+				copies += argD_bits.count(b);
+			if (copies != GetSize(argD_bits))
+				continue;
+
+			// Abandon matches when the reset value of a packed bit is not
+			// zero (the only one a DSP's registers have)
+			if (ff->type.in(ID($sdff), ID($sdffe))) {
+				Const srst_value = pm.param(ff, ID::SRST_VALUE);
+				bool srst_ok = true;
+				for (int i = 0; i < GetSize(D); i++)
+					if (argD_bits.count(D[i]) && srst_value[i] == State::S1)
+						srst_ok = false;
+				if (!srst_ok)
+					continue;
+			}
+
 			SigSpec argQ = argD;
 			argQ.replace(D, Q);
 

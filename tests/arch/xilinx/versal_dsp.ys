@@ -1,0 +1,169 @@
+# A registered multiply: operand, multiplier and product registers in a DSP58
+read_verilog <<EOT
+module top(input clk, input signed [15:0] a, b, output reg signed [31:0] y);
+	reg signed [15:0] ar, br;
+	reg signed [31:0] m;
+	always @(posedge clk) begin ar <= a; br <= b; m <= ar * br; y <= m; end
+endmodule
+EOT
+design -save read
+synth_xilinx -family versal -noiopad
+cd top
+select -assert-count 1 t:DSP58 r:AREG=1 %i r:BREG=1 %i r:MREG=1'1 %i r:PREG=1'1 %i
+select -assert-none t:DSP58 t:BUFG %% t:* %D
+
+design -load read
+synth_xilinx -family versal -noiopad -nodsp
+cd top
+select -assert-none t:DSP58
+
+# A single register after the multiplier is the PREG
+design -reset
+read_verilog <<EOT
+module top(input clk, input signed [15:0] a, b, output reg signed [31:0] y);
+	always @(posedge clk) y <= a * b;
+endmodule
+EOT
+synth_xilinx -family versal -noiopad
+cd top
+select -assert-count 1 t:DSP58 r:MREG=0 %i r:PREG=1'1 %i
+select -assert-none t:DSP58 t:BUFG %% t:* %D
+
+# The adder stays in the fabric, unless USE_DSP asks for the DSP
+design -reset
+read_verilog <<EOT
+module top(input clk, input signed [15:0] a, b, input signed [31:0] c, output reg signed [31:0] y);
+	reg signed [31:0] m;
+	always @(posedge clk) begin m <= a * b; y <= m + c; end
+endmodule
+(* USE_DSP = "yes" *)
+module use_dsp(input clk, input signed [15:0] a, b, input signed [31:0] c, output reg signed [31:0] y);
+	reg signed [31:0] m;
+	always @(posedge clk) begin m <= a * b; y <= m + c; end
+endmodule
+EOT
+design -save read
+synth_xilinx -family versal -noiopad -top top
+cd top
+select -assert-count 1 t:DSP58
+select -assert-count 32 t:LUT6CY
+
+design -load read
+synth_xilinx -family versal -noiopad -top use_dsp
+cd use_dsp
+select -assert-count 1 t:DSP58 r:MREG=1'1 %i r:PREG=1'1 %i
+select -assert-none t:DSP58 t:BUFG %% t:* %D
+
+# The same without a register after the adder
+design -reset
+read_verilog <<EOT
+(* USE_DSP = "yes" *)
+module top(input clk, input signed [15:0] a, b, input signed [31:0] c, output signed [31:0] y);
+	reg signed [31:0] m;
+	always @(posedge clk) m <= a * b;
+	assign y = m + c;
+endmodule
+EOT
+synth_xilinx -family versal -noiopad
+cd top
+select -assert-count 1 t:DSP58 r:MREG=1'1 %i r:PREG=0 %i
+select -assert-none t:DSP58 t:BUFG %% t:* %D
+
+# USE_DSP on a wire, for a multiplier too small for a DSP otherwise
+design -reset
+read_verilog <<EOT
+module top(input signed [3:0] a, b, c, d, output signed [7:0] y, z);
+	(* use_dsp = "yes" *) wire signed [7:0] p = a * b;
+	assign y = p;
+	assign z = c * d;
+endmodule
+EOT
+synth_xilinx -family versal -noiopad
+cd top
+select -assert-count 1 t:DSP58
+
+# Wide multipliers on three DSP58s: four stages all in them (but the low
+# product bits' last two)
+design -reset
+read_verilog <<EOT
+module top(input clk, input [31:0] a, b, output reg [31:0] y);
+	reg [31:0] ar, br, p, q;
+	always @(posedge clk) begin ar <= a; br <= b; p <= ar * br; q <= p; y <= q; end
+endmodule
+EOT
+synth_xilinx -family versal -noiopad
+cd top
+select -assert-count 3 t:DSP58
+select -assert-count 2 t:DSP58 r:A_INPUT=DIRECT %i
+select -assert-count 1 t:DSP58 r:A_INPUT=CASCADE %i
+select -assert-count 46 t:FDRE
+select -assert-none t:DSP58 t:FDRE t:BUFG %% t:* %D
+
+# Kept registers stay in the fabric
+design -reset
+read_verilog <<EOT
+module top(input clk, input [31:0] a, b, output reg [31:0] y);
+	(* keep *) reg [31:0] ar;
+	reg [31:0] br;
+	(* keep *) reg [31:0] p;
+	always @(posedge clk) begin ar <= a; br <= b; p <= ar * br; y <= p; end
+endmodule
+EOT
+synth_xilinx -family versal -noiopad
+cd top
+select -assert-count 3 t:DSP58
+select -assert-count 32 w:ar %ci1 t:FDRE %i
+select -assert-count 32 w:p %co1 t:FDRE %i
+check -assert
+
+# A register wider than its product holds copies of the sign bit: they stay
+# driven when it goes in the DSP
+design -reset
+read_rtlil <<EOT
+module \top
+  wire input 1 \clk
+  wire width 16 input 2 \a
+  wire width 10 input 3 \b
+  wire width 30 output 4 \y
+  wire width 26 \m
+  cell $mul \mul
+    parameter \A_SIGNED 1
+    parameter \A_WIDTH 16
+    parameter \B_SIGNED 1
+    parameter \B_WIDTH 10
+    parameter \Y_WIDTH 26
+    connect \A \a
+    connect \B \b
+    connect \Y \m
+  end
+  cell $dff \ff
+    parameter \CLK_POLARITY 1
+    parameter \WIDTH 30
+    connect \CLK \clk
+    connect \D { \m [25] \m [25] \m [25] \m [25] \m }
+    connect \Q \y
+  end
+end
+EOT
+read_verilog -lib +/xilinx/cells_xtra.v
+techmap -map +/mul2dsp.v -map +/xilinx/versal_dsp_map.v -D DSP_A_MAXWIDTH=27 -D DSP_B_MAXWIDTH=24 -D DSP_SIGNEDONLY=1 -D DSP_NAME=$__MUL27X24
+opt_clean
+xilinx_dsp -family versal
+opt_clean
+cd top
+check -assert
+select -assert-count 1 t:DSP58 r:PREG=1'1 %i
+select -assert-none t:$dff
+
+# A DSP58's registers only reset to zero
+design -reset
+read_verilog <<EOT
+module top(input clk, rst, input signed [15:0] a, b, output reg signed [31:0] y);
+	always @(posedge clk) if (rst) y <= 5; else y <= a * b;
+endmodule
+EOT
+synth_xilinx -family versal -noiopad
+cd top
+select -assert-count 1 t:DSP58 r:MREG=0 %i r:PREG=0 %i
+select -assert-count 2 t:FDSE
+select -assert-count 30 t:FDRE

@@ -19,6 +19,8 @@
  */
 
 #include "kernel/yosys.h"
+#include "kernel/ff.h"
+#include "kernel/ffinit.h"
 #include "techlibs/xilinx/xilinx_dsp.h"
 #include "techlibs/xilinx/xilinx_dsp48a.h"
 #include "techlibs/xilinx/xilinx_dsp_CREG.h"
@@ -378,11 +380,10 @@ void xilinx_dsp_pack(XilinxDspPack &pm, const XilinxDspPack::Match &m)
 	}
 
 	// A single register after a DSP58's multiplier is its PREG (MREG only
-	// with one after it), as Vivado places it
-	if (cell->type == ID(DSP58) && st.ffM && !st.ffP) {
-		log_assert(!st.postAdd);
+	// with one after it, or with the post-adder between it and P), as Vivado
+	// places it
+	if (cell->type == ID(DSP58) && st.ffM && !st.ffP && !st.postAdd)
 		std::swap(st.ffM, st.ffP);
-	}
 
 	if (st.clock != SigBit())
 	{
@@ -755,6 +756,40 @@ void xilinx_dsp_packC(XilinxDspPackC &pm, const XilinxDspPackC::Match &st)
 	pm.denylist(cell);
 }
 
+// Flop bits holding copies of one bit (the sign extension of a product stored in
+// a wider register; wreduce may leave them) are merged into one, since a DSP can
+// take the register only if none of its bits stay behind.
+static void merge_ff_copies(Module *module)
+{
+	SigMap sigmap(module);
+	FfInitVals initvals(&sigmap, module);
+	for (auto cell : module->selected_cells()) {
+		if (!cell->type.in(ID($dff), ID($dffe), ID($sdff), ID($sdffe)) || cell->has_keep_attr())
+			continue;
+		FfData ff(&initvals, cell);
+		SigSpec d = sigmap(ff.sig_d);
+		dict<std::tuple<SigBit, State, State>, int> first;
+		std::vector<int> kept;
+		for (int i = 0; i < ff.width; i++) {
+			SigBit q = ff.sig_q[i];
+			if (d[i].wire && !(q.wire && q.wire->get_bool_attribute(ID::keep))) {
+				State srst = ff.has_srst ? ff.val_srst[i] : State::Sx;
+				auto it = first.insert({std::make_tuple(d[i], ff.val_init[i], srst), i});
+				if (!it.second) {
+					module->connect(q, ff.sig_q[it.first->second]);
+					continue;
+				}
+			}
+			kept.push_back(i);
+		}
+		if (GetSize(kept) == ff.width)
+			continue;
+		log("Merging %d copied bits of %d in flop %s.%s.\n", ff.width - GetSize(kept), ff.width, module, cell);
+		ff.slice(kept).emit();
+		module->remove(cell);
+	}
+}
+
 struct XilinxDspPass : public Pass {
 	XilinxDspPass() : Pass("xilinx_dsp", "Xilinx: pack resources into DSPs") { }
 	void help() override
@@ -836,6 +871,8 @@ struct XilinxDspPass : public Pass {
 						cells.push_back(cell);
 				return cells;
 			};
+
+			merge_ff_copies(module);
 
 			// Experimental feature: pack $add/$sub cells with
 			//   (* use_dsp48="simd" *) into DSP48E1's using its
