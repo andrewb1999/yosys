@@ -1299,6 +1299,10 @@ struct XAigerWriter : AigerWriter {
 			Wire *named = sig_y.as_wire();
 			if (!named->name.isPublic() || named->port_input || named->port_output)
 				continue;
+			// A kept wire is written as an output and driven from the mapped
+			// netlist: keeping its $buf as well would drive it twice
+			if (is_keep_po(named))
+				continue;
 
 			for (int i = 0; i < GetSize(sig_a); i++)
 				if (sig_a[i].wire)

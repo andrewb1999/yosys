@@ -17,6 +17,8 @@ Yosys 0.72 .. Yosys 0.73-dev
  * Various
     - "opt_balance_tree" balances chains of adds that wrap at one width, and
       leaves alone chains no deeper than the tree that would replace them.
+    - "write_xaiger2" no longer drives kept wires twice, which left them "x"
+      after "abc9".
     - "xilinx_dsp" no longer packs output registers with a non-zero reset
       value, or loses the driver of a register's copied sign bits.
 
