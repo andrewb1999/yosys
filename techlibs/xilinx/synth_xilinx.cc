@@ -589,7 +589,9 @@ struct SynthXilinxPass : public ScriptPass
 					params += " -D HAS_MIXWIDTH_SDP";
 					brams_map = "+/xilinx/brams_xc6v_map.v";
 				} else if (family == "versal") {
-					// LUT RAMs (RAM32M16, RAM64M8, their halves RAM32M, RAM64M, and the single-bit RAM32X1D, RAM64X1D, RAM32X1S, RAM64X1S), block RAMs (RAMB18E5, RAMB36E5) and UltraRAMs (URAM288E5).
+					// LUT RAMs (RAM32M16, RAM64M8, their halves RAM32M, RAM64M, and
+					// the single-bit RAM32X1D, RAM64X1D, RAM32X1S, RAM64X1S), block
+					// RAMs (RAMB18E5, RAMB36E5) and UltraRAMs (URAM288E5)
 					params += " -logic-cost-rom 0.015625";
 					params += " -lib +/xilinx/lutrams_versal.txt";
 					params += " -lib +/xilinx/brams_versal.txt";
@@ -617,10 +619,8 @@ struct SynthXilinxPass : public ScriptPass
 					params += " -no-auto-huge";
 			}
 			run("memory_libmap" + params);
-			if (!lutrams_map.empty())
-				run("techmap -map " + lutrams_map);
-			if (!brams_map.empty())
-				run("techmap -map " + brams_map);
+			run("techmap -map " + lutrams_map);
+			run("techmap -map " + brams_map);
 			if (family == "xcup") {
 				run("techmap -map +/xilinx/urams_map.v");
 			}

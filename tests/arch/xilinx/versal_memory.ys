@@ -1,0 +1,89 @@
+# LUT RAMs: RAM32M16 up to 32 words, RAM64M8 for 64, trimmed when half or less
+# of their bits are used
+read_verilog ../common/lutram.v
+design -save read
+
+hierarchy -top lutram_1w1r -chparam A_WIDTH 5
+synth_xilinx -family versal -noiopad
+cd lutram_1w1r
+select -assert-count 1 t:RAM32M16
+select -assert-count 8 t:FDRE
+select -assert-none t:RAM32M16 t:FDRE t:BUFG %% t:* %D
+
+design -load read
+hierarchy -top lutram_1w1r -chparam A_WIDTH 6
+synth_xilinx -family versal -noiopad
+cd lutram_1w1r
+select -assert-count 1 t:RAM64M8
+# the eighth bit (read where it is written)
+select -assert-count 1 t:RAM64X1S
+
+design -load read
+hierarchy -top lutram_1w1r -chparam A_WIDTH 5 -chparam D_WIDTH 6
+synth_xilinx -family versal -noiopad
+cd lutram_1w1r
+select -assert-count 1 t:RAM32M
+
+design -load read
+hierarchy -top lutram_1w1r -chparam A_WIDTH 6 -chparam D_WIDTH 3
+synth_xilinx -family versal -noiopad
+cd lutram_1w1r
+select -assert-count 1 t:RAM64M
+
+design -load read
+hierarchy -top lutram_1w1r -chparam A_WIDTH 6 -chparam D_WIDTH 1
+synth_xilinx -family versal -noiopad
+cd lutram_1w1r
+select -assert-count 1 t:RAM64X1S
+
+design -load read
+hierarchy -top lutram_1w1r -chparam A_WIDTH 5
+synth_xilinx -family versal -noiopad -nolutram
+cd lutram_1w1r
+select -assert-none t:RAM32* t:RAM64*
+
+# Block RAMs
+design -reset
+read_verilog ../common/blockram.v
+design -save read
+
+hierarchy -top sync_ram_sdp -chparam ADDRESS_WIDTH 10 -chparam DATA_WIDTH 18
+synth_xilinx -family versal -noiopad
+cd sync_ram_sdp
+select -assert-count 1 t:RAMB18E5
+
+design -load read
+hierarchy -top sync_ram_sdp -chparam ADDRESS_WIDTH 9 -chparam DATA_WIDTH 72
+synth_xilinx -family versal -noiopad
+cd sync_ram_sdp
+select -assert-count 1 t:RAMB36E5
+
+# Deep ones on cascades of four (16K x 9 each), without a mux in the fabric
+design -load read
+hierarchy -top sync_ram_sdp -chparam ADDRESS_WIDTH 14 -chparam DATA_WIDTH 36
+synth_xilinx -family versal -noiopad
+cd sync_ram_sdp
+select -assert-count 16 t:RAMB36E5
+select -assert-count 4 t:RAMB36E5 r:CASCADE_ORDER_*=FIRST %i
+select -assert-count 8 t:RAMB36E5 r:CASCADE_ORDER_*=MIDDLE %i
+select -assert-count 4 t:RAMB36E5 r:CASCADE_ORDER_*=LAST %i
+
+design -load read
+hierarchy -top sync_ram_sdp -chparam ADDRESS_WIDTH 10 -chparam DATA_WIDTH 18
+synth_xilinx -family versal -noiopad -nobram
+cd sync_ram_sdp
+select -assert-none t:RAMB*
+
+# UltraRAMs, with -uram
+design -load read
+hierarchy -top sync_ram_sdp -chparam ADDRESS_WIDTH 12 -chparam DATA_WIDTH 72
+design -save deep
+synth_xilinx -family versal -noiopad -uram
+cd sync_ram_sdp
+select -assert-count 1 t:URAM288E5
+select -assert-none t:RAMB*
+
+design -load deep
+synth_xilinx -family versal -noiopad
+cd sync_ram_sdp
+select -assert-none t:URAM288E5

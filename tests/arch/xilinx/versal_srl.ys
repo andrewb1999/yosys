@@ -1,0 +1,49 @@
+# Fixed shift registers: all but the last stage in SRLs, the last in a flop
+read_verilog <<EOT
+module top(input clk, ce, input [2:0] d, output [2:0] q);
+	reg [4:0] a;
+	reg [19:0] b;
+	reg [39:0] c;
+	always @(posedge clk) begin
+		a <= {a, d[0]};
+		if (ce) b <= {b, d[1]};
+		c <= {c, d[2]};
+	end
+	assign q = {c[39], b[19], a[4]};
+endmodule
+EOT
+design -save read
+synth_xilinx -family versal -noiopad
+cd top
+select -assert-count 1 t:BUFG
+select -assert-count 3 t:FDRE
+# 4 stages, and the last 7 of 39
+select -assert-count 2 t:SRL16E
+# 19 stages, and the first 32 of 39
+select -assert-count 2 t:SRLC32E
+select -assert-none t:BUFG t:FDRE t:SRL16E t:SRLC32E %% t:* %D
+
+design -load read
+synth_xilinx -family versal -noiopad -nosrl
+cd top
+select -assert-count 65 t:FDRE
+select -assert-none t:SRL16E t:SRLC32E
+
+# Initial values go to the right stages
+design -reset
+read_verilog <<EOT
+module top(input clk, d, output q);
+	reg [19:0] r = 20'h5a3c1;
+	always @(posedge clk) r <= {r, d};
+	assign q = r[19];
+endmodule
+EOT
+proc
+equiv_opt -run :prove -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad
+miter -equiv -flatten -make_assert -make_outputs gold gate miter
+sat -verify -prove-asserts -seq 0 -set-init-undef -tempinduct -show-inputs -show-outputs miter
+
+design -load postopt
+cd top
+select -assert-count 1 t:SRLC32E
+select -assert-count 1 t:FDRE

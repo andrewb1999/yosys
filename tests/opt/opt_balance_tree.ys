@@ -67,8 +67,8 @@ check -assert
 equiv_opt -assert opt_balance_tree
 design -load postopt
 
-# Merge should remove two redundant nodes for (a & b)
-select -assert-count 6 t:$and
+# Merge should remove the redundant node for (a & b)
+select -assert-count 5 t:$and
 equiv_opt -assert opt_merge
 design -load postopt
 select -assert-count 4 t:$and
@@ -134,8 +134,8 @@ check -assert
 equiv_opt -assert opt_balance_tree
 design -load postopt
 
-# Merge should remove two redundant nodes for (a & b)
-select -assert-count 6 t:$and
+# Merge should remove the redundant node for (a & b)
+select -assert-count 5 t:$and
 equiv_opt -assert opt_merge
 design -load postopt
 select -assert-count 4 t:$and
@@ -199,8 +199,8 @@ check -assert
 equiv_opt -assert opt_balance_tree
 design -load postopt
 
-# Merge should remove two redundant nodes for (a & b)
-select -assert-count 6 t:$and
+# Merge should remove the redundant node for (a & b)
+select -assert-count 5 t:$and
 equiv_opt -assert opt_merge
 design -load postopt
 select -assert-count 4 t:$and
@@ -262,8 +262,8 @@ check -assert
 equiv_opt -assert opt_balance_tree
 design -load postopt
 
-# Merge should remove two redundant nodes for (a & b)
-select -assert-count 6 t:$and
+# Merge should remove the redundant node for (a & b)
+select -assert-count 5 t:$and
 equiv_opt -assert opt_merge
 design -load postopt
 select -assert-count 4 t:$and
@@ -470,8 +470,8 @@ design -load postopt
 equiv_opt -assert wreduce
 design -load postopt
 
-# Merge should remove two redundant nodes for (a + b)
-select -assert-count 6 t:$add
+# Merge should remove the redundant node for (a + b)
+select -assert-count 5 t:$add
 equiv_opt -assert opt_merge
 design -load postopt
 select -assert-count 4 t:$add
@@ -541,8 +541,8 @@ design -load postopt
 equiv_opt -assert wreduce
 design -load postopt
 
-# Merge should remove two redundant nodes for (a + b)
-select -assert-count 6 t:$add
+# Merge should remove the redundant node for (a + b)
+select -assert-count 5 t:$add
 equiv_opt -assert opt_merge
 design -load postopt
 select -assert-count 4 t:$add
@@ -610,8 +610,8 @@ design -load postopt
 equiv_opt -assert wreduce
 design -load postopt
 
-# Merge should remove two redundant nodes for (a + b)
-select -assert-count 6 t:$add
+# Merge should remove the redundant node for (a + b)
+select -assert-count 5 t:$add
 equiv_opt -assert opt_merge
 design -load postopt
 select -assert-count 4 t:$add
@@ -677,8 +677,8 @@ design -load postopt
 equiv_opt -assert wreduce
 design -load postopt
 
-# Merge should remove two redundant nodes for (a + b)
-select -assert-count 6 t:$add
+# Merge should remove the redundant node for (a + b)
+select -assert-count 5 t:$add
 equiv_opt -assert opt_merge
 design -load postopt
 select -assert-count 4 t:$add
@@ -1334,6 +1334,59 @@ select t:$or -assert-count 4
 
 # Chain was balanced to depth 2
 select i:v %co4 o:x %i -assert-count 1
+
+design -reset
+log -pop
+
+
+
+# Test 35
+log -header "Chain of adds wrapping at one width"
+log -push
+design -reset
+read_verilog <<EOF
+module top (
+  input wire [7:0] a, b, c, d, e, f, g, h,
+  output wire [7:0] x
+);
+  assign x = a + b + c + d + e + f + g + h;
+endmodule
+EOF
+check -assert
+
+equiv_opt -assert opt_balance_tree
+design -load postopt
+
+# Seven adders still, but three levels instead of seven
+select -assert-count 7 t:$add
+select -assert-count 7 o:x %ci6 t:$add %i
+select -assert-count 7 t:$add r:Y_WIDTH=8 %i
+
+design -reset
+log -pop
+
+
+
+# Test 36
+log -header "Wrapping chain with a partial sum read elsewhere"
+log -push
+design -reset
+read_verilog <<EOF
+module top (
+  input wire [7:0] a, b, c, d, e, f, g, h,
+  output wire [7:0] x, y
+);
+  assign y = a + b + c + d;
+  assign x = y + e + f + g + h;
+endmodule
+EOF
+check -assert
+
+equiv_opt -assert opt_balance_tree
+design -load postopt
+
+# The partial sum is kept, not computed twice
+select -assert-count 7 t:$add
 
 design -reset
 log -pop

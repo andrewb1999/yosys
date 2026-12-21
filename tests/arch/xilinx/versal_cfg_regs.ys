@@ -1,0 +1,23 @@
+# Registers that only hold their value are kept, with their INIT
+read_verilog <<EOT
+module top(input clk, input [3:0] a, b, output reg [3:0] y);
+	reg sel = 1'b1, other;
+	always @(posedge clk) begin
+		sel <= sel;
+		other <= other;
+		y <= sel ? a : other ? b : a ^ b;
+	end
+endmodule
+EOT
+design -save read
+synth_xilinx -family versal -noiopad
+cd top
+select -assert-count 6 t:FDRE
+select -assert-count 1 w:sel %ci1 t:FDRE %i r:INIT=1'1 %i
+select -assert-count 1 w:other %ci1 t:FDRE %i
+
+# (the other families take them for constants)
+design -load read
+synth_xilinx -family xcup -noiopad
+cd top
+select -assert-count 4 t:FDRE

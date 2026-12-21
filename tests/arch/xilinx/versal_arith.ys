@@ -1,0 +1,62 @@
+# Carry chains: a LUT6CY per bit and a LOOKAHEAD8 per 8 bits
+read_verilog ../common/add_sub.v
+hierarchy -top top
+proc
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad
+design -load postopt
+cd top
+select -assert-count 8 t:LUT6CY
+select -assert-count 2 t:LOOKAHEAD8
+select -assert-none t:LUT6CY t:LOOKAHEAD8 %% t:* %D
+
+# A chain over several slices, with its carry-out
+design -reset
+read_verilog <<EOT
+module top(input [19:0] a, b, input ci, output [20:0] y);
+	assign y = a + b + ci;
+endmodule
+EOT
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad
+design -load postopt
+cd top
+select -assert-min 20 t:LUT6CY
+select -assert-count 3 t:LOOKAHEAD8
+select -assert-count 1 t:LOOKAHEAD8 r:LOOKB=FALSE %i
+
+# Comparisons take two bits a letter (and one chain does for a comparison and
+# its complement)
+design -reset
+read_verilog <<EOT
+module top(input [15:0] a, b, input signed [14:0] c, d, output lt, le, gt, ge, slt, sle, sgt, sge);
+	assign lt = a < b, le = a <= b, gt = a > b, ge = a >= b;
+	assign slt = c < d, sle = c <= d, sgt = c > d, sge = c >= d;
+endmodule
+EOT
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad
+design -load postopt
+cd top
+select -assert-count 32 t:LUT6CY
+select -assert-count 4 t:LOOKAHEAD8
+select -assert-none t:LUT6CY t:LOOKAHEAD8 t:INV %% t:* %D
+
+# No carry chains
+design -reset
+read_verilog ../common/add_sub.v
+hierarchy -top top
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad -nocarry
+design -load postopt
+cd top
+select -assert-none t:LUT6CY t:LOOKAHEAD8
+
+# No MUXF7/MUXF8
+design -reset
+read_verilog ../common/mux.v
+hierarchy -top mux16
+proc
+equiv_opt -assert -map +/xilinx/cells_sim.v synth_xilinx -family versal -noiopad
+design -load postopt
+cd mux16
+select -assert-none t:MUXF7 t:MUXF8 t:MUXF9
+
+logger -expect error "-widemux is not supported for family versal" 1
+synth_xilinx -family versal -widemux 5

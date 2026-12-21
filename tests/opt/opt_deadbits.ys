@@ -1,0 +1,106 @@
+# A loop-carried register whose low bits alone are read: its high bits only feed
+# themselves
+read_verilog <<EOT
+module gold(input clk, input rst, input [31:0] a, b, output [7:0] y);
+	reg [31:0] r;
+	always @(posedge clk)
+		if (rst) r <= 0;
+		else r <= r * a + b;
+	assign y = r[7:0];
+endmodule
+EOT
+proc
+opt
+copy gold gate
+cd gate
+opt_deadbits
+opt
+wreduce
+opt_clean
+select -assert-count 1 t:$mul r:Y_WIDTH=8 %i
+select -assert-count 1 t:$add r:Y_WIDTH=8 %i
+select -assert-count 1 t:$sdff r:WIDTH=8 %i
+cd ..
+miter -equiv -flatten -make_assert -make_outputs gold gate miter
+sat -verify -prove-asserts -seq 1 -tempinduct -set-at 1 in_rst 1 -show-inputs -show-outputs miter
+
+# Without it the word is kept whole
+design -reset
+read_verilog <<EOT
+module top(input clk, input rst, input [31:0] a, b, output [7:0] y);
+	reg [31:0] r;
+	always @(posedge clk)
+		if (rst) r <= 0;
+		else r <= r * a + b;
+	assign y = r[7:0];
+endmodule
+EOT
+proc
+opt
+wreduce
+opt_clean
+select -assert-count 1 t:$sdff r:WIDTH=32 %i
+
+# Kept wires, and cells of no known type, read all of their bits
+design -reset
+read_verilog <<EOT
+(* blackbox *) module bb(input [15:0] i, output o); endmodule
+module top(input clk, input [15:0] a, b, output [3:0] y, z, output o);
+	(* keep *) wire [15:0] k = a + b;
+	wire [15:0] s = a - b;
+	assign y = k[3:0];
+	assign z = s[3:0];
+	bb u(.i(s), .o(o));
+endmodule
+EOT
+proc
+opt_deadbits
+opt
+wreduce
+select -assert-count 1 t:$add r:Y_WIDTH=16 %i
+select -assert-count 1 t:$sub r:Y_WIDTH=16 %i
+
+# Bits that depend on more than their own position: shifts right, comparisons,
+# sign extensions, muxes and reductions
+design -reset
+read_verilog <<EOT
+module gold(input [11:0] a, b, input [3:0] n, input s, output [3:0] y, output c, output [2:0] z, output r);
+	wire [11:0] sh = (a + b) >> n;
+	wire signed [5:0] t = a[5:0] - b[5:0];
+	wire signed [15:0] e = t;
+	wire [15:0] m = s ? e : {4'd0, a & b};
+	wire [11:0] q = a ^ b;
+	assign y = sh[3:0];
+	assign c = sh < b;
+	assign z = {m[9], m[6:5]};
+	assign r = ^q[7:0];
+endmodule
+EOT
+proc
+copy gold gate
+cd gate
+opt_deadbits
+opt
+cd ..
+miter -equiv -flatten -make_assert -make_outputs gold gate miter
+sat -verify -prove-asserts -show-inputs -show-outputs miter
+
+# A memory's columns that nothing reads
+design -reset
+read_verilog <<EOT
+module top(input clk, input we, input [3:0] wa, ra, input [15:0] d, output reg [3:0] q);
+	reg [15:0] m [0:15];
+	always @(posedge clk) begin
+		if (we) m[wa] <= d;
+		q <= m[ra][7:4];
+	end
+endmodule
+EOT
+proc
+opt
+memory -nomap
+opt_deadbits
+opt_mem
+memory_collect
+opt_clean
+select -assert-count 1 t:$mem_v2 r:WIDTH=4 %i
